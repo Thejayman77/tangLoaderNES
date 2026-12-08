@@ -21,7 +21,7 @@ v0.8, 1/4/2024
 
 v0.8rc, 11/12/2023 - The Tang Primer 25k release
 - This releases supports the new Tang Primer 25k, along with Tang Nano 20k.
-- For primer 25k, set up the memory module, hdmi pmod, dualshock2 pmod and microsd pmod as shown in [here](doc/images/primer25k_setup.jpg).
+- For primer 25k, set up the memory module, hdmi pmod, dualshock2 pmod and microsd pmod as shown in [here](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/primer25k_setup.jpg).
 - The primer 25k build supports the on-board USB-A port for P1, and the dualshock2 ports for P1 and P2.
 - For developers - the code base has been refactored to support both boards. Use `gw_sh nano20k.tcl` to build for nano 20k, and `gw_sh primer25k.tcl` to build for primer 25k.
 

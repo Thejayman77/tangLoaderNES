@@ -1,5 +1,9 @@
 // 69 - Sunsoft FME-7
 module Mapper69(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -52,8 +56,17 @@ reg [3:0] addr;
 reg ram_enable, ram_select;
 wire [16:0] new_irq_counter = irq_counter - {15'b0, irq_countdown};
 
+// save-state chain: ss_i -> irq -> ... -> chr_bank[0] -> ss_o
+assign ss_o = chr_bank[0][7];
 always @(posedge clk)
-if (~enable) begin
+if (ss_en) begin
+	{chr_bank[0], chr_bank[1], chr_bank[2], chr_bank[3], chr_bank[4], chr_bank[5], chr_bank[6], chr_bank[7],
+	 prg_bank[0], prg_bank[1], prg_bank[2], prg_bank[3], mirroring, irq_countdown, irq_trigger, irq_counter,
+	 addr, ram_enable, ram_select, irq} <=
+	{chr_bank[0], chr_bank[1], chr_bank[2], chr_bank[3], chr_bank[4], chr_bank[5], chr_bank[6], chr_bank[7],
+	 prg_bank[0], prg_bank[1], prg_bank[2], prg_bank[3], mirroring, irq_countdown, irq_trigger, irq_counter,
+	 addr, ram_enable, ram_select, irq, ss_i};
+end else if (~enable) begin
 	chr_bank[0] <= 0;
 	chr_bank[1] <= 0;
 	chr_bank[2] <= 0;

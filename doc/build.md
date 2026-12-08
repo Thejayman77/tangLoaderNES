@@ -12,11 +12,11 @@ If you want to modify and/or build the project from source, you will need:
 * In `Synthesize > General` tab, go to `Top Module/Entity` textbox and write `NES_Tang20k` (It is case sensitive, be careful!).
 * In `Synthesize > General` tab, go to `Verilog Language` combobox and select `System Verilog 2017`.
 
-<img src="images/verilog_language_selection.png">
+[Upstream illustration: verilog_language_selection.png](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/verilog_language_selection.png)
 
 * In `Place and Route > Dual Purpose Pins` tab, go to `SSPI as General Purpose IO` checkbox and mark it.
 
-<img src="images/SSPI_pins_as_GPIO.png">
+[Upstream illustration: SSPI_pins_as_GPIO.png](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/SSPI_pins_as_GPIO.png)
 
 * Click `Apply` and then `OK` to exit the Project Configurations.
 * The project is ready to be successfully Synthesized, Placed and Routed to a bitstream

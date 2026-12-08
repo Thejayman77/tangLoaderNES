@@ -193,6 +193,10 @@ endmodule
 
 // This mapper also handles mapper 33,47,48,74,76,80,82,88,95,118,119,154,191,192,194,195,206 and 207.
 module MMC3 (
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -291,7 +295,8 @@ wire regs_7e = mapper80 || mapper82 || mapper207;
 wire internal_128 = mapper80 || mapper207;
 
 always @(posedge clk)
-if (~enable) begin
+if (ss_en) {irq_reg, bank_select, prg_rom_bank_mode, chr_a12_invert, mirroring, irq_enable, irq_reload, irq_latch, counter, ram_enable, ram_protect, ram6_enabled, ram6_enable, ram6_protect, chr_bank_0, chr_bank_1, chr_bank_2, chr_bank_3, chr_bank_4, chr_bank_5, prg_bank_0, prg_bank_1, prg_bank_2, last_a12, mapper47_multicart, mapper37_multicart, a12_ctr} <= {irq_reg, bank_select, prg_rom_bank_mode, chr_a12_invert, mirroring, irq_enable, irq_reload, irq_latch, counter, ram_enable, ram_protect, ram6_enabled, ram6_enable, ram6_protect, chr_bank_0, chr_bank_1, chr_bank_2, chr_bank_3, chr_bank_4, chr_bank_5, prg_bank_0, prg_bank_1, prg_bank_2, last_a12, mapper47_multicart, mapper37_multicart, a12_ctr, ss_i};
+else if (~enable) begin
 	irq_reg <= 5'b00000;
 	bank_select <= 0;
 	prg_rom_bank_mode <= 0;
@@ -525,6 +530,7 @@ assign vram_a10 = TxSROM ? chrsel[7] :              // TxSROM do not support mir
 					mapper207 ? chrsel[7] :         // mapper207 does not support mirroring
 					(mirroring ? chr_ain[10] : chr_ain[11]);
 assign vram_ce = chr_ain[13] && !four_screen_mirroring;
+assign ss_o = irq_reg[4];
 
 endmodule
 

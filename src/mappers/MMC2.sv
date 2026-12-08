@@ -2,6 +2,10 @@
 
 // MMC2 mapper chip. PRG ROM: 128kB. Bank Size: 8kB. CHR ROM: 128kB
 module MMC2(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -99,8 +103,12 @@ reg mirroring;
 reg latch_0, latch_1;
 	
 // Update registers
+wire ss_mid;
+assign ss_mid = prg_bank[3];
 always @(posedge clk)
-if (~enable)
+if (ss_en)
+	{prg_bank, chr_bank_0a, chr_bank_0b, chr_bank_1a, chr_bank_1b, mirroring} <= {prg_bank, chr_bank_0a, chr_bank_0b, chr_bank_1a, chr_bank_1b, mirroring, latch_1};
+else if (~enable)
 	{prg_bank, chr_bank_0a, chr_bank_0b, chr_bank_1a, chr_bank_1b, mirroring} <= 0;
 else if (ce) begin
 	if (prg_write && prg_ain[15]) begin
@@ -120,7 +128,9 @@ end
 // PPU reads $1FD8 through $1FDF: latch 1 is set to $FD for subsequent reads
 // PPU reads $1FE8 through $1FEF: latch 1 is set to $FE for subsequent reads
 always @(posedge clk)
-if (~enable)
+if (ss_en)
+	{latch_0, latch_1} <= {latch_0, latch_1, ss_i};
+else if (~enable)
 	{latch_0, latch_1} <= 0;
 else if (ce && chr_read) begin
 	latch_0 <= (chr_ain & 14'h3fff) == 14'h0fd8 ? 1'd0 : (chr_ain & 14'h3fff) == 14'h0fe8 ? 1'd1 : latch_0;
@@ -157,6 +167,7 @@ assign vram_ce = chr_ain[13];
 
 assign prg_allow = prg_ain[15] && !prg_write;
 assign chr_allow = flags[15];
+assign ss_o = ss_mid;   // chain: ss_i -> latches -> bank registers -> ss_o
 
 endmodule
 

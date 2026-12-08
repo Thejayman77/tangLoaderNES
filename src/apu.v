@@ -2,6 +2,10 @@
 // This code is GPLv3.
 
 module LenCounterUnit (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic       clk,
     input  logic       reset,
     input  logic       cold_reset,
@@ -24,6 +28,8 @@ module LenCounterUnit (
         logic lc_on_1;
         logic clear_next;
 
+        if (ss_en) {lc_on, len_counter_int, halt, len_counter_next, lc_on_1, clear_next} <= {lc_on, len_counter_int, halt, len_counter_next, lc_on_1, clear_next, ss_i};
+        else begin
         if (aclk1_d)
             if (~enabled)
                 lc_on <= 0;
@@ -58,11 +64,17 @@ module LenCounterUnit (
             len_counter_int <= 0;
             len_counter_next <= 0;
         end
+        end
     end
+    assign ss_o = lc_on;
 
 endmodule
 
 module EnvelopeUnit (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic       clk,
     input  logic       reset,
     input  logic       env_clk,
@@ -83,6 +95,8 @@ module EnvelopeUnit (
         logic env_loop;
         logic env_reset;
 
+        if (ss_en) {env_count, env_vol, env_disabled, env_div, env_reload, env_loop} <= {env_count, env_vol, env_disabled, env_div, env_reload, env_loop, ss_i};
+        else begin
         if (env_clk) begin
             if (~env_reload) begin
                 env_div <= env_div - 1'd1;
@@ -110,11 +124,17 @@ module EnvelopeUnit (
             env_count <= 0;
             env_reload <= 0;
         end
+        end
     end
+    assign ss_o = env_count[3];
 
 endmodule
 
 module SquareChan (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic       MMC5,
     input  logic       clk,
     input  logic       ce,
@@ -167,7 +187,9 @@ module SquareChan (
     assign ValidFreq = (MMC5 && allow_us) || ((|Period[10:3]) && (SweepNegate || ~NewSweepPeriod[11]));
     assign Sample = (~lc | ~ValidFreq | ~DutyEnabledUsed) ? 4'd0 : Envelope;
 
+    logic ss_a, ss_b;
     LenCounterUnit LenSq (
+        .ss_en(ss_en), .ss_i(ss_i), .ss_o(ss_a),
         .clk            (clk),
         .reset          (reset),
         .cold_reset     (cold_reset),
@@ -184,6 +206,7 @@ module SquareChan (
     );
 
     EnvelopeUnit EnvSq (
+        .ss_en(ss_en), .ss_i(ss_a), .ss_o(ss_b),
         .clk            (clk),
         .reset          (reset),
         .env_clk        (Env_Clock),
@@ -209,6 +232,8 @@ module SquareChan (
         // the results are presented, we can simply delay it rather than adding complexity for
         // the same results.
 
+        if (ss_en) {Duty, SweepEnable, SweepNegate, SweepReset, SweepPeriod, SweepDivider, SweepShift, Period, TimerCtr, SeqPos} <= {Duty, SweepEnable, SweepNegate, SweepReset, SweepPeriod, SweepDivider, SweepShift, Period, TimerCtr, SeqPos, ss_b};
+        else begin
         if (aclk1_d) begin
             if (TimerCtr == 0) begin
                 TimerCtr <= {1'b0, Period};
@@ -259,11 +284,17 @@ module SquareChan (
             TimerCtr <= 0;
             SeqPos <= 0;
         end
+        end
     end
+    assign ss_o = Duty[1];
 
 endmodule
 
 module TriangleChan (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic       clk,
     input  logic       phi1,
     input  logic       aclk1,
@@ -298,7 +329,9 @@ module TriangleChan (
 
     assign Sample = (applied_period > 1 || allow_us) ? (SeqPos[3:0] ^ {4{~SeqPos[4]}}) : sample_latch;
 
+    logic ss_a;
     LenCounterUnit LenTri (
+        .ss_en(ss_en), .ss_i(ss_i), .ss_o(ss_a),
         .clk            (clk),
         .reset          (reset),
         .cold_reset     (cold_reset),
@@ -315,6 +348,8 @@ module TriangleChan (
     );
 
     always_ff @(posedge clk) begin
+        if (ss_en) {Period, applied_period, TimerCtr, SeqPos, LinCtrPeriod, LinCtrPeriod_1, LinCtr, LinCtrl, line_reload, sample_latch} <= {Period, applied_period, TimerCtr, SeqPos, LinCtrPeriod, LinCtrPeriod_1, LinCtr, LinCtrl, line_reload, sample_latch, ss_a};
+        else begin
         if (phi1) begin
             if (TimerCtr == 0) begin
                 TimerCtr <= Period;
@@ -368,11 +403,17 @@ module TriangleChan (
         end
 
         if (applied_period > 1) sample_latch <= Sample;
+        end
     end
+    assign ss_o = Period[10];
 
 endmodule
 
 module NoiseChan (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic       clk,
     input  logic       ce,
     input  logic       aclk1,
@@ -404,7 +445,9 @@ module NoiseChan (
     // Produce the output signal
     assign Sample = (~lc || Shift[14]) ? 4'd0 : Envelope;
 
+    logic ss_a, ss_b;
     LenCounterUnit LenNoi (
+        .ss_en(ss_en), .ss_i(ss_i), .ss_o(ss_a),
         .clk            (clk),
         .reset          (reset),
         .cold_reset     (cold_reset),
@@ -421,6 +464,7 @@ module NoiseChan (
     );
 
     EnvelopeUnit EnvNoi (
+        .ss_en(ss_en), .ss_i(ss_a), .ss_o(ss_b),
         .clk            (clk),
         .reset          (reset),
         .env_clk        (Env_Clock),
@@ -450,6 +494,8 @@ module NoiseChan (
     logic [10:0] noise_timer;
     logic noise_clock;
     always_ff @(posedge clk) begin
+        if (ss_en) {ShortMode, Shift, Period, noise_timer, noise_clock} <= {ShortMode, Shift, Period, noise_timer, noise_clock, ss_b};
+        else begin
         if (aclk1_d) begin
             noise_timer <= {noise_timer[9:0], (noise_timer[10] ^ noise_timer[8]) | ~|noise_timer};
 
@@ -479,10 +525,16 @@ module NoiseChan (
 
         if (cold_reset)
             noise_timer <= 0;
+        end
     end
+    assign ss_o = ShortMode;
 endmodule
 
 module DmcChan (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic        MMC5,
     input  logic        clk,
     input  logic        aclk1,
@@ -540,6 +592,8 @@ module DmcChan (
 
     logic reload_next;
     always_ff @(posedge clk) begin
+        if (ss_en) {irq_enable, loop, frequency, sample_address, sample_length, bytes_remaining, sample_buffer, dmc_lsfr, dmc_volume[6:0], dmc_volume_next[6:0], dmc_silence, have_buffer, sample_shift, dmc_bits, enable_1, enable_2, enable_3, irq, enable, dmc_clock, dma_address[14:0]} <= {irq_enable, loop, frequency, sample_address, sample_length, bytes_remaining, sample_buffer, dmc_lsfr, dmc_volume[6:0], dmc_volume_next[6:0], dmc_silence, have_buffer, sample_shift, dmc_bits, enable_1, enable_2, enable_3, irq, enable, dmc_clock, dma_address[14:0], ss_i};
+        else begin
         dma_address[15] <= 1;
         if (write) begin
             case (ain)
@@ -657,12 +711,18 @@ module DmcChan (
             sample_address <= 0;
             sample_length <= 0;
         end
+        end
 
     end
+    assign ss_o = irq_enable;
 
 endmodule
 
 module FrameCtr (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic clk,
     input  logic aclk1,
     input  logic aclk2,
@@ -736,6 +796,8 @@ module FrameCtr (
 
     always_ff @(posedge clk) begin : apu_block
 
+        if (ss_en) {frame, w4017_1, w4017_2, FrameSeqMode_2, frame_reset_2, FrameInterrupt, frame_interrupt_buffer, FrameSeqMode, DisableFrameInterrupt} <= {frame, w4017_1, w4017_2, FrameSeqMode_2, frame_reset_2, FrameInterrupt, frame_interrupt_buffer, FrameSeqMode, DisableFrameInterrupt, ss_i};
+        else begin
         if (aclk1) begin
             frame <= frame_reset_2 ? 15'h7FFF : {frame[13:0], ((frame[14] ^ frame[13]) | ~|frame)};
             w4017_2 <= w4017_1;
@@ -774,11 +836,17 @@ module FrameCtr (
             if (cold_reset) FrameSeqMode <= 0; // Don't reset this on warm reset
             frame <= 15'h7FFF;
         end
+        end
     end
+    assign ss_o = frame[14];
 
 endmodule
 
 module APU (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input  logic       ss_en,
+    input  logic       ss_i,
+    output logic       ss_o,
     input  logic        MMC5,
     input  logic        clk,
     input  logic        PHI2,
@@ -862,7 +930,10 @@ module APU (
     logic [4:0] enabled_buffer, enabled_buffer_1;
     assign Enabled = aclk1 ? enabled_buffer : enabled_buffer_1;
 
+    logic ss_a, ss_b, ss_c, ss_d, ss_e, ss_f;
     always_ff @(posedge clk) begin
+        if (ss_en) {phi2_old, enabled_buffer, enabled_buffer_1} <= {phi2_old, enabled_buffer, enabled_buffer_1, ss_i};
+        else begin
         phi2_old <= PHI2;
 
         if (aclk1) begin
@@ -877,7 +948,9 @@ module APU (
             enabled_buffer <= 0;
             enabled_buffer_1 <= 0;
         end
+        end
     end
+    assign ss_a = phi2_old;
 
     logic frame_quarter, frame_half;
     assign ClkE = (frame_quarter & aclk1_delayed);
@@ -891,6 +964,7 @@ module APU (
 
     // Generate each channel
     SquareChan Squ1 (
+        .ss_en(ss_en), .ss_i(ss_a), .ss_o(ss_b),
         .MMC5         (MMC5),
         .clk          (clk),
         .ce           (ce),
@@ -913,6 +987,7 @@ module APU (
     );
 
     SquareChan Squ2 (
+        .ss_en(ss_en), .ss_i(ss_b), .ss_o(ss_c),
         .MMC5         (MMC5),
         .clk          (clk),
         .ce           (ce),
@@ -935,6 +1010,7 @@ module APU (
     );
 
     TriangleChan Tri (
+        .ss_en(ss_en), .ss_i(ss_c), .ss_o(ss_d),
         .clk          (clk),
         .phi1         (phi1),
         .aclk1        (aclk1),
@@ -954,6 +1030,7 @@ module APU (
     );
 
     NoiseChan Noi (
+        .ss_en(ss_en), .ss_i(ss_d), .ss_o(ss_e),
         .clk          (clk),
         .ce           (ce),
         .aclk1        (aclk1),
@@ -973,6 +1050,7 @@ module APU (
     );
 
     DmcChan Dmc (
+        .ss_en(ss_en), .ss_i(ss_e), .ss_o(ss_f),
         .MMC5        (MMC5),
         .clk         (clk),
         .aclk1       (aclk1),
@@ -1002,6 +1080,7 @@ module APU (
     );
 
     FrameCtr frame_counter (
+        .ss_en(ss_en), .ss_i(ss_f), .ss_o(ss_o),
         .clk          (clk),
         .aclk1        (aclk1),
         .aclk2        (aclk2),

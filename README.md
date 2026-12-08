@@ -1,10 +1,38 @@
+# tangLoader NES
+
+This repository contains the NES core integrated with tangLoader on the
+Tang Nano 20K + ESP32-S3, based on NESTang. The loader integration is under
+`jsj/tl_nes/`; platform blocks come from the sibling `tangLoader` repository.
+
+Use tangLoader's web interface to upload the approved core to a nonzero slot.
+Set System to `NES`, file types to `nes`, and database to
+`Nintendo - Nintendo Entertainment System`. Put user-supplied `.nes` files
+under `ROMS` on the card, then select NES and a game on the TV.
+The tangLoader menu remains the FPGA flash boot default.
+
+Part of tangLoader V1.0.0 (December 2026): install it from the
+[tangLoader release](https://github.com/Thejayman77/tangLoader/releases)
+pack and follow tangLoader's `docs/INSTALL.txt` and `docs/UPDATE.txt`.
+The original NESTang instructions below describe the upstream standalone
+product: its direct-flash/firmware installation is not the tangLoader flow.
+This branch omits upstream's standalone build files (build.tcl, the .gprj
+projects), the DualShock pad files and the demo ROM used by the Verilator
+simulation; use upstream NESTang for the standalone product.
+Upstream authorship, credits and licensing remain preserved below and in
+COPYING and the source headers.
+The coordinated source export supports `jsj/tl_nes/run.sh` only; legacy
+standalone USB host and generated Gowin wrappers are omitted. For standalone
+builds, use the original upstream NESTang repository.
+
+---
+
 # NESTang - NES for Sipeed Tang FPGA Boards 
 
 <p align="right">
   <a title="Releases" href="https://github.com/nand2mario/nestang/releases"><img src="https://img.shields.io/github/commits-since/nand2mario/nestang/latest.svg?longCache=true&style=flat-square&logo=git&logoColor=fff"></a>
 </p>
 
-<img src="doc/images/nestang0.8rc.jpg" width=400>
+[Upstream illustration: nestang0.8rc.jpg](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/nestang0.8rc.jpg)
 
 NESTang is an open source project to recreate the Nintendo Entertainment System (NES) with Sipeed Tang FPGA boards, including Sipeed [Tang Primer 25K](https://wiki.sipeed.com/hardware/en/tang/tang-primer-25k/primer-25k.html), [Tang Nano 20K](https://wiki.sipeed.com/hardware/en/tang/tang-nano-20k/nano-20k.html) and [Tang Primer 20K](https://wiki.sipeed.com/hardware/en/tang/tang-primer-20k/primer-20k.html).
 
@@ -29,7 +57,7 @@ You need either the Sipeed Tang Primer 25K or Tang Nano 20K FPGA board to run th
 
 A [step-by-step instructions](https://github.com/nand2mario/snestang/blob/main/doc/installation.md) is available. Here are quick instructions for the more experienced,
 
-* Assemble the board and modules: [result for the primer 25k](https://github.com/nand2mario/snestang/raw/main/doc/images/primer25k_setup.jpg), and [nano 20k](https://github.com/nand2mario/snestang/raw/main/doc/images/nano20k_setup.jpg).
+* Assemble the board and modules: [result for the primer 25k](https://github.com/nand2mario/snestang/raw/5f0ef193145f67bded7f73f2c477ac8da4d85f7e/doc/images/primer25k_setup.jpg), and [nano 20k](https://github.com/nand2mario/snestang/raw/5f0ef193145f67bded7f73f2c477ac8da4d85f7e/doc/images/nano20k_setup.jpg).
 * Download a NESTang release from [github](https://github.com/nand2mario/nestang/releases). The bitstream (`nestang_*.fs`) should be written to flash at address 0. The firmware (`firmware.bin`) should be written to 0x500000 (5MB). See this [screenshot](https://github.com/nand2mario/snestang/blob/main/doc/images/programmer_firmware.png) for how to do it.
 * Put your ROM files onto a MicroSD Card (exFAT or FAT32 file system). Insert the card, connect an HDMI monitor or TV, and enjoy your games.
 
@@ -58,3 +86,6 @@ Here are what I may work on when I get time. No promise though. Suggestions and 
 nand2mario (`nand2mario at outlook.com`)
 
 Since 2022.9
+
+Inherited demo and legacy USB asset origins and notices are recorded in
+[ASSET-PROVENANCE.txt](ASSET-PROVENANCE.txt).

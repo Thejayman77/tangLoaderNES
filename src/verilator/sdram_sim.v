@@ -37,6 +37,9 @@ module sdram_nes
     input [7:0]       dinB,       // data input from ppu
     input             oeB,        // cpu requests data
     output reg [7:0]  doutB,      // data output to ppu
+    input             ss_sync,    // JSJ/tangLoader save states (see sdram_nes.v)
+    input      [7:0]  ss_forceA,
+    input      [7:0]  ss_forceB,
 
     // RISC-V softcore
     input      [20:1] rv_addr,      // 2MB RV memory space, bank 2
@@ -78,8 +81,8 @@ reg [15:0] rv_dout_pre;
 reg rv_req_new;
 
 reg oeA_d, oeB_d, weA_d, weB_d;
-wire reqA = (~oeA_d & oeA) || (~weA_d & weA);
-wire reqB = (~oeB_d & oeB) || (~weB_d & weB);
+wire reqA = ((~oeA_d & oeA) || (~weA_d & weA)) && !ss_sync;
+wire reqB = ((~oeB_d & oeB) || (~weB_d & weB)) && !ss_sync;
 
 always @(posedge clk) begin
     reg rv_req_new_t;
@@ -150,6 +153,11 @@ always @(posedge clk) begin
         end
 
         // DATA is readied in CAS phase
+        if (ss_sync) begin
+            oeA_d <= oeA; weA_d <= weA; oeB_d <= oeB; weB_d <= weB;
+            doutA <= ss_forceA; doutB <= ss_forceB;
+            port[0] <= PORT_NONE;
+        end
     end
 end
 

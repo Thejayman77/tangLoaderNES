@@ -5,6 +5,10 @@
 
 // Module handles updating the loopy scroll register
 module LoopyGen (
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
     input clk,
     input ce,
     input is_rendering,
@@ -38,7 +42,7 @@ initial begin
 end
 
 // Handle updating loopy_t and loopy_v
-always @(posedge clk) if (ce) begin
+always @(posedge clk) if (ss_en) {loopy_v, loopy_t, loopy_x, ppu_incr, ppu_address_latch} <= {loopy_v, loopy_t, loopy_x, ppu_incr, ppu_address_latch, ss_i}; else if (ce) begin
     if (is_rendering) begin
         // Increment course X scroll right after attribute table byte was fetched.
         if (cycle[2:0] == 3 && (cycle < 256 || cycle >= 320 && cycle < 336)) begin
@@ -101,6 +105,7 @@ always @(posedge clk) if (ce) begin
 end
 
 assign loopy = loopy_v;
+assign ss_o = loopy_v[14];
 assign fine_x_scroll = loopy_x;
 
 endmodule
@@ -108,6 +113,10 @@ endmodule
 
 // Generates the current scanline / cycle counters
 module ClockGen(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
     input clk,
     input ce,
     input reset,
@@ -174,7 +183,7 @@ assign is_vbe_sl = (scanline == vblank_end_sl);
 wire new_is_in_vblank = entering_vblank ? 1'b1 : exiting_vblank ? 1'b0 : is_in_vblank;
 
 // Set if the current line is line 0..239
-always @(posedge clk) if (reset) begin
+always @(posedge clk) if (ss_en) {cycle, is_in_vblank} <= {cycle, is_in_vblank, ss_i}; else if (reset) begin
     cycle <= 0;
     is_in_vblank <= 0;
 end else if (ce) begin
@@ -182,7 +191,7 @@ end else if (ce) begin
     is_in_vblank <= new_is_in_vblank;
 end
 
-always @(posedge clk) if (reset) begin
+always @(posedge clk) if (ss_en) {scanline, is_pre_render, even_frame_toggle} <= {scanline, is_pre_render, even_frame_toggle, cycle[8]}; else if (reset) begin
     scanline <= 0;
     is_pre_render <= 0;
     even_frame_toggle <= 0; // Resets to 0, the first frame will always end with 341 pixels.
@@ -197,10 +206,16 @@ end else if (ce && end_of_line) begin
         even_frame_toggle <= ~even_frame_toggle;
 end
 
+assign ss_o = scanline[8];
+
 endmodule // ClockGen
 
 // 8 of these exist, they are used to output sprites.
 module Sprite(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
     input clk,
     input ce,
     input enable,
@@ -216,7 +231,7 @@ reg [7:0] pix1, pix2;  // Shift registers, output when x_coord == 0
 reg aprio;             // Current prio
 wire active = (x_coord == 0);
 
-always @(posedge clk) if (ce) begin
+always @(posedge clk) if (ss_en) {pix1, pix2, x_coord, upper_color, aprio} <= {pix1, pix2, x_coord, upper_color, aprio, ss_i}; else if (ce) begin
     if (enable) begin
         if (!active) begin
             // Decrease until x_coord is zero.
@@ -232,6 +247,7 @@ always @(posedge clk) if (ce) begin
     if (load[0]) {upper_color, aprio} <= load_in[2:0];
 end
 assign bits = {aprio, upper_color, active && pix2[0], active && pix1[0]};
+assign ss_o = pix1[7];
 assign load_out = {pix1, pix2, x_coord, upper_color, aprio};
 
 endmodule  // SpriteGen
@@ -241,6 +257,10 @@ endmodule  // SpriteGen
 // Sprite 0 has highest prio.
 // 226 LUTs, 68 Slices
 module SpriteSet(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
     input clk,
     input ce,              // Input clock
     input enable,          // Enable pixel generation
@@ -253,14 +273,15 @@ module SpriteSet(
 wire [26:0] load_out7, load_out6, load_out5, load_out4, load_out3, load_out2, load_out1, load_out0;
 wire [4:0] bits7, bits6, bits5, bits4, bits3, bits2, bits1, bits0;
 
-Sprite sprite7(clk, ce, enable, load, load_in,   load_out7, bits7);
-Sprite sprite6(clk, ce, enable, load, load_out7, load_out6, bits6);
-Sprite sprite5(clk, ce, enable, load, load_out6, load_out5, bits5);
-Sprite sprite4(clk, ce, enable, load, load_out5, load_out4, bits4);
-Sprite sprite3(clk, ce, enable, load, load_out4, load_out3, bits3);
-Sprite sprite2(clk, ce, enable, load, load_out3, load_out2, bits2);
-Sprite sprite1(clk, ce, enable, load, load_out2, load_out1, bits1);
-Sprite sprite0(clk, ce, enable, load, load_out1, load_out0, bits0);
+wire [6:0] ssc;
+Sprite sprite7(ss_en, ss_i,   ssc[6], clk, ce, enable, load, load_in,   load_out7, bits7);
+Sprite sprite6(ss_en, ssc[6], ssc[5], clk, ce, enable, load, load_out7, load_out6, bits6);
+Sprite sprite5(ss_en, ssc[5], ssc[4], clk, ce, enable, load, load_out6, load_out5, bits5);
+Sprite sprite4(ss_en, ssc[4], ssc[3], clk, ce, enable, load, load_out5, load_out4, bits4);
+Sprite sprite3(ss_en, ssc[3], ssc[2], clk, ce, enable, load, load_out4, load_out3, bits3);
+Sprite sprite2(ss_en, ssc[2], ssc[1], clk, ce, enable, load, load_out3, load_out2, bits2);
+Sprite sprite1(ss_en, ssc[1], ssc[0], clk, ce, enable, load, load_out2, load_out1, bits1);
+Sprite sprite0(ss_en, ssc[0], ss_o,   clk, ce, enable, load, load_out1, load_out0, bits0);
 
 // Determine which sprite is visible on this pixel.
 assign bits =
@@ -278,6 +299,16 @@ assign is_sprite0 = bits0[1:0] != 0;
 endmodule  // SpriteSet
 
 module SpriteRAM(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
+    // save-state memory port (NES paused): 0-255 OAM, 256-287 sprite temp
+    input ss_mem,
+    input [8:0] ss_ma,
+    input ss_mwe,
+    input [7:0] ss_md,
+    output [7:0] ss_mq,
     input clk,
     input ce,
     input reset_line,          // OAM evaluator needs to be reset before processing is started.
@@ -317,6 +348,8 @@ reg overflow;
 wire [7:0] sprtemp_data = sprtemp[sprtemp_ptr];
 always @*  begin
     // Compute address to read/write in temp sprite ram
+    if (ss_mem) sprtemp_ptr = ss_ma[4:0];
+    else
     casez({cycle[8], cycle[2]})
     2'b0_?: sprtemp_ptr = {p, oam_ptr[1:0]};
     2'b1_0: sprtemp_ptr = {cycle[5:3], cycle[1:0]}; // 1-4. Read Y, Tile, Attribs
@@ -354,16 +387,28 @@ always @* begin
 end
 
 wire [7:0] oam_ptr_tmp = oam_ptr_load ? data_in : new_oam_ptr;
-wire [7:0] oam_addr = reset_line ? 8'd0 : oam_ptr_tmp;
+wire [7:0] oam_addr = ss_mem ? ss_ma[7:0] : reset_line ? 8'd0 : oam_ptr_tmp;
+assign ss_mq = ss_ma[8] ? sprtemp_data : oam_dout;
 reg  [7:0] oam_dout;
 
 always @(posedge clk) oam_dout <= oam[oam_addr];
 
-always @(posedge clk) if (ce) begin
+// One write port each for OAM and the sprite temp RAM (so they stay block /
+// distributed RAM): the save-state port while ss_mem, else the PPU's own
+// writes. Nothing is written while the state chain shifts.
+wire       oam_we = ss_en ? 1'b0 : ss_mem ? (ss_mwe && !ss_ma[8]) : (ce && oam_load);
+wire [7:0] oam_wa = ss_mem ? ss_ma[7:0] : oam_ptr;
+wire [7:0] oam_wd = ss_mem ? ss_md : (oam_ptr & 3) == 2 ? data_in & 8'hE3 : data_in;
+always @(posedge clk) if (oam_we) oam[oam_wa] <= oam_wd;
+wire       st_we = ss_en ? 1'b0 : ss_mem ? (ss_mwe && ss_ma[8]) : (ce && sprites_enabled && ~cycle[8] && !state[1]);
+wire [7:0] st_wd = ss_mem ? ss_md : oam_bus;
+always @(posedge clk) if (st_we) sprtemp[sprtemp_ptr] <= st_wd;
+
+always @(posedge clk) if (ss_en) {oam_ptr, p, state, oam_data, overflow, spr_overflow, sprite0_curr, sprite0} <= {oam_ptr, p, state, oam_data, overflow, spr_overflow, sprite0_curr, sprite0, ss_i};
+else if (ce && !ss_mem) begin
 
     // Some bits of the OAM are hardwired to zero.
     if (oam_load) begin
-        oam[oam_ptr] <= (oam_ptr & 3) == 2 ? data_in & 8'hE3: data_in;
         oam_data <= (oam_ptr & 3) == 2 ? data_in & 8'hE3: data_in;
     end
 
@@ -383,7 +428,7 @@ always @(posedge clk) if (ce) begin
 
     // Always writing to temp ram while we're in state 0 or 1.
     // Only write during rendering and sprite evaluation cycles (0-255)
-    if (sprites_enabled && ~cycle[8] && !state[1]) sprtemp[sprtemp_ptr] <= oam_bus;
+    // (sprtemp write: st_we above)
 
     // Update state machine on every second cycle.
     if (cycle[0]) begin
@@ -415,6 +460,8 @@ always @(posedge clk) if (ce) begin
     end
 end
 
+assign ss_o = oam_ptr[7];
+
 endmodule  // SpriteRAM
 
 
@@ -422,6 +469,10 @@ endmodule  // SpriteRAM
 // and populates load, load_in so the SpriteGen can be loaded.
 // 10 LUT, 4 Slices
 module SpriteAddressGen(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
     input clk,
     input ce,
     input enabled,          // If unset, |load| will be all zeros.
@@ -464,15 +515,21 @@ assign load_in = {vram_f, vram_f, temp, temp[1:0], temp[5]};
 // selected pattern.
 assign vram_addr = {obj_size ? temp_tile[0] : obj_patt,
                                         temp_tile[7:1], obj_size ? y_f[3] : temp_tile[0], cycle[1], y_f[2:0] };
-always @(posedge clk) if (ce) begin
+always @(posedge clk) if (ss_en) {temp_tile, temp_y, flip_x, flip_y, dummy_sprite} <= {temp_tile, temp_y, flip_x, flip_y, dummy_sprite, ss_i}; else if (ce) begin
     if (load_y) temp_y <= temp[3:0];
     if (load_tile) temp_tile <= temp;
     if (load_attr) {flip_y, flip_x, dummy_sprite} <= {temp[7:6], temp[4]};
 end
 
+assign ss_o = temp_tile[7];
+
 endmodule  // SpriteAddressGen
 
 module BgPainter(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
     input clk,
     input ce,
     input enable,             // Shift registers activated
@@ -503,7 +560,7 @@ initial begin
     bg0 = 0;
 end
 
-always @(posedge clk) if (ce) begin
+always @(posedge clk) if (ss_en) {playfield_pipe_1, playfield_pipe_2, playfield_pipe_3, playfield_pipe_4, current_name_table, current_attribute_table, bg0} <= {playfield_pipe_1, playfield_pipe_2, playfield_pipe_3, playfield_pipe_4, current_name_table, current_attribute_table, bg0, ss_i}; else if (ce) begin
     case (cycle[2:0])
         1: current_name_table <= vram_data;
         3: current_attribute_table <=
@@ -532,6 +589,7 @@ always @(posedge clk) if (ce) begin
 end
 
 assign name_table = current_name_table;
+assign ss_o = playfield_pipe_1[15];
 
 wire [3:0] i = {1'b0, fine_x_scroll};
 
@@ -559,6 +617,12 @@ endmodule
 
 module PaletteRam
 (
+    // save-state memory port (NES paused): raw entries 0-31
+    input ss_en,
+    input ss_mem,
+    input [4:0] ss_ma,
+    input ss_mwe,
+    input [5:0] ss_md,
     input clk,
     input ce,
     input [4:0] addr,
@@ -582,16 +646,27 @@ reg [5:0] palette [32] = '{
 // Do this to the input, not here
 //wire [4:0] addr2 = (addr[1:0] == 0) ? 5'd0 : addr;
 // If 0x0,4,8,C: mirror every 0x10
-wire [4:0] addr2 = (addr[1:0] == 0) ? {1'b0, addr[3:0]} : addr;
+wire [4:0] addr2 = ss_mem ? ss_ma : (addr[1:0] == 0) ? {1'b0, addr[3:0]} : addr;
 assign dout = palette[addr2];
 
-always @(posedge clk) if (ce && write) begin
-    palette[addr2] <= din;
+always @(posedge clk) if (ss_en ? 1'b0 : ss_mem ? ss_mwe : ce && write) begin
+    palette[addr2] <= ss_mem ? ss_md : din;
 end
 
 endmodule  // PaletteRam
 
 module PPU(
+    // JSJ/tangLoader save states (docs/STATES.md): shift chain
+    input ss_en,
+    input ss_i,
+    output ss_o,
+    // save-state memory port (NES paused): 0-255 OAM, 256-287 sprite temp,
+    // 288-319 palette (raw). Read data ss_mq one clock after the address.
+    input         ss_mem,
+    input   [8:0] ss_ma,
+    input         ss_mwe,
+    input   [7:0] ss_md,
+    output  [7:0] ss_mq,
     input         clk,
     input         ce,
     input         reset,            // input clock  21.48 MHz / 4. 1 clock cycle = 1 pixel
@@ -658,7 +733,9 @@ reg rendering_enabled;
 wire is_rendering = rendering_enabled && (scanline < 240 || is_pre_render_line);
 wire is_vbe_sl;
 
+wire [7:0] ssp;   // chain: ss_i -> clock -> loopy0 -> bg_painter -> sprite_ram -> address_gen -> sprite_gen -> PPU registers -> ss_o
 ClockGen clock(
+    .ss_en(ss_en), .ss_i(ss_i), .ss_o(ssp[0]),
     .clk                 (clk),
     .ce                  (ce),
     .reset               (reset),
@@ -681,6 +758,7 @@ wire [14:0] loopy;
 wire [2:0] fine_x_scroll;
 
 LoopyGen loopy0(
+    .ss_en(ss_en), .ss_i(ssp[0]), .ss_o(ssp[1]),
     .clk           (clk),
     .ce            (ce),
     .is_rendering  (is_rendering),
@@ -702,6 +780,7 @@ wire [7:0] bg_name_table;
 wire [3:0] bg_pixel_noblank;
 
 BgPainter bg_painter(
+    .ss_en(ss_en), .ss_i(ssp[1]), .ss_o(ssp[2]),
     .clk           (clk),
     .ce            (ce),
     .enable        (!at_last_cycle_group),
@@ -732,7 +811,10 @@ wire [7:0] oam_bus;
 wire sprite_overflow;
 wire obj0_on_line; // True if sprite#0 is included on the current line
 
+wire [7:0] ss_oam_q;
 SpriteRAM sprite_ram(
+    .ss_en(ss_en), .ss_i(ssp[2]), .ss_o(ssp[3]),
+    .ss_mem(ss_mem), .ss_ma(ss_ma), .ss_mwe(ss_mwe & ~(ss_ma[8] & ss_ma[5])), .ss_md(ss_md), .ss_mq(ss_oam_q),
     .clk             (clk),
     .ce              (ce),
     .reset_line      (before_line),         // Condition for resetting the sprite line state.
@@ -759,6 +841,7 @@ wire [26:0] spriteset_load_in; // Bits to load into SpriteSet
 // Between 256..319 (64 cycles), fetches bitmap data for the 8 sprites and fills in the SpriteSet
 // so that it can start drawing on the next frame.
 SpriteAddressGen address_gen(
+    .ss_en(ss_en), .ss_i(ssp[3]), .ss_o(ssp[4]),
     .clk       (clk),
     .ce        (ce),
     .enabled   (cycle[8] && !cycle[6]),  // Load sprites between 256..319
@@ -775,6 +858,7 @@ SpriteAddressGen address_gen(
 // Between 0..255 (256 cycles), draws pixels.
 // Between 256..319 (64 cycles), will be populated for next line
 SpriteSet sprite_gen(
+    .ss_en(ss_en), .ss_i(ssp[4]), .ss_o(ssp[5]),
     .clk        (clk),
     .ce         (ce),
     .enable     (!cycle[8]),
@@ -789,7 +873,7 @@ wire show_obj_on_pixel = (object_clip || (cycle[7:3] != 0)) && enable_objects;
 wire [4:0] obj_pixel = {obj_pixel_noblank[4:2], show_obj_on_pixel ? obj_pixel_noblank[1:0] : 2'b00};
 
 reg sprite0_hit_bg;            // True if sprite#0 has collided with the BG in the last frame.
-always @(posedge clk) if (ce) begin
+always @(posedge clk) if (ss_en) {rendering_enabled, sprite0_hit_bg} <= {rendering_enabled, sprite0_hit_bg, ssp[5]}; else if (ce) begin
     rendering_enabled <= (enable_objects | enable_playfield);
     if (cycle == 340 && is_vbe_sl) // confirmed with visual 2C02 (261, 1);
         sprite0_hit_bg <= 0;
@@ -840,6 +924,7 @@ wire [4:0] pram_addr = is_rendering ?
     (is_pal_address ? loopy[4:0] : 5'b0000);
 
 PaletteRam palette_ram(
+    .ss_en(ss_en), .ss_mem(ss_mem), .ss_ma(ss_ma[4:0]), .ss_mwe(ss_mwe & ss_ma[8] & ss_ma[5]), .ss_md(ss_md[5:0]),
     .clk   (clk),
     .ce    (ce),
     .addr  (pram_addr), // Read addr
@@ -857,7 +942,8 @@ wire clear_nmi = (exiting_vblank | (read && ain == 2));
 wire set_nmi = entering_vblank & ~clear_nmi;
 
 always @(posedge clk)
-if (ce) begin
+if (ss_en) {obj_patt, bg_patt, obj_size, vbl_enable, grayscale, playfield_clip, object_clip, enable_playfield, enable_objects, emphasis, nmi_occured} <= {obj_patt, bg_patt, obj_size, vbl_enable, grayscale, playfield_clip, object_clip, enable_playfield, enable_objects, emphasis, nmi_occured, rendering_enabled};
+else if (ce) begin
     if (reset) begin
         {obj_patt, bg_patt, obj_size, vbl_enable} <= 0; // 2000 resets to 0
         {grayscale, playfield_clip, object_clip, enable_playfield, enable_objects, emphasis} <= 0; // 2001 resets to 0
@@ -894,7 +980,7 @@ assign nmi = nmi_occured && vbl_enable;
 // One cycle after vram_r was asserted, the value
 // is available on the bus.
 reg vram_read_delayed;
-always @(posedge clk) if (ce) begin
+always @(posedge clk) if (ss_en) {vram_latch, vram_read_delayed} <= {vram_latch, vram_read_delayed, obj_patt}; else if (ce) begin
     if (vram_read_delayed)
         vram_latch <= vram_din;
     vram_read_delayed <= vram_r_ppudata;
@@ -911,7 +997,7 @@ reg [23:0] decay_low;
 
 reg refresh_high, refresh_low;
 
-always @(posedge clk) begin
+always @(posedge clk) if (ss_en) {decay_high, decay_low, refresh_high, refresh_low, latched_dout} <= {decay_high, decay_low, refresh_high, refresh_low, latched_dout, vram_latch[7]}; else begin
     if (refresh_high) begin
         decay_high <= 3221590; // aprox 600ms decay rate
         refresh_high <= 0;
@@ -972,6 +1058,8 @@ always @(posedge clk) begin
 end
 
 assign dout = latched_dout;
+assign ss_o = decay_high[23];
+assign ss_mq = (ss_ma[8] & ss_ma[5]) ? {2'b00, color2} : ss_oam_q;
 
 
 assign mapper_ppu_flags = {scanline, cycle, obj_size, is_rendering};

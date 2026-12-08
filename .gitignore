@@ -3,3 +3,7 @@ impl
 nes.gprj.user
 
 *.vcd
+__pycache__/
+
+# Local accepted-image archive / generated simulation output
+/jsj/sim/build_genlock/

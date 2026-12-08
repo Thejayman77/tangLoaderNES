@@ -16,6 +16,22 @@
 // CARTRAM   = 1111
 
 module cart_top (
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain through the
+	// mappers that keep their state in it; ss_ok = the loaded game's mapper
+	// is one of them.
+	input             ss_en,
+	input             ss_i,
+	output            ss_o,
+	output            ss_ok,
+	// MMC5 expansion RAM (1 KB) for the save state, while ss_mem
+	input             ss_mem,
+	input       [9:0] ss_ma,
+	input             ss_mwe,
+	input       [7:0] ss_md,
+	output      [7:0] ss_mq,
+	// JSJ/tangLoader: the core has the loaded game's mapper (licensed North
+	// American boards only, see the "removed" notes below)
+	output            mapper_ok,
 	input             clk,
 	input             ce,
 	input             ppu_ce,
@@ -65,29 +81,7 @@ tri1 [7:0] prg_dout_b, chr_dout_b;
 // It seems MMC0 is handled by map28. Does it have any purpose?
 // flags_out_b will be high if no other mappers are selected, so we use that.
 wire [15:0] mmc0_flags;
-MMC0 mmc0(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (1'b0),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(mmc0_flags),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: mmc0; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : MMC1                                                               //
@@ -96,7 +90,10 @@ MMC0 mmc0(
 // Notes  :                                                                    //
 // Games  : Simon's Quest                                                      //
 //*****************************************************************************//
+// save-state chain: ss_i -> MMC1 -> 28 -> MMC3 -> MMC2 -> MMC5 -> 13 -> 34 -> 66 -> 69 -> NES-Event -> ss_o
+wire ss_m1, ss_m28, ss_m3, ss_m2, ss_m5, ss_m13, ss_m34, ss_m66, ss_m69;
 MMC1 mmc1(
+	.ss_en(ss_en), .ss_i(ss_i), .ss_o(ss_m1),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (me[171] | me[155] | me[1]),
@@ -129,6 +126,7 @@ MMC1 mmc1(
 //*****************************************************************************//
 wire mapper28_en = me[0] | me[2] | me[3] | me[7] | me[94] | me[97] | me[180] | me[185] | me[28];
 Mapper28 map28(
+	.ss_en(ss_en), .ss_i(ss_m1), .ss_o(ss_m28),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (mapper28_en & ~reset),
@@ -153,67 +151,9 @@ Mapper28 map28(
 	.audio_b    (audio_out_b)
 );
 
-//*****************************************************************************//
-// Name   : UNROM 512                                                          //
-// Mappers: 30                                                                 //
-// Status : No Self Flashing/Needs testing                                     //
-// Notes  : Homebrew mapper                                                    //
-// Games  : ?                                                                  //
-//*****************************************************************************//
-Mapper30 map30(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[30]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map30; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Mapper 32                                                          //
-// Mappers: 32                                                                 //
-// Status : Needs evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Image Fight                                                        //
-//*****************************************************************************//
-Mapper32 map32(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[32]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map32; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : MMC2                                                               //
@@ -223,6 +163,7 @@ Mapper32 map32(
 // Games  : Mike Tyson's Punch-Out                                             //
 //*****************************************************************************//
 MMC2 mmc2(
+	.ss_en(ss_en), .ss_i(ss_m3), .ss_o(ss_m2),
 	.clk        (clk),
 	.ce         (ppu_ce), // PPU_CE
 	.enable     (me[9]),
@@ -258,7 +199,9 @@ wire mmc3_en = me[118] | me[119] | me[47] | me[206] | me[112] | me[88] | me[154]
 	| me[76] | me[80] | me[82] | me[207] | me[48] | me[33] | me[37] | me[74] | me[191]
 	| me[192] | me[194] | me[195] | me[4];
 
+assign ss_ok = mapper_ok;   // every mapper in this core keeps its state in the chain
 MMC3 mmc3 (
+	.ss_en(ss_en), .ss_i(ss_m28), .ss_o(ss_m3),
 	.clk        (clk),
 	.ce         (ppu_ce), // PPU CE
 	.enable     (mmc3_en),
@@ -282,36 +225,7 @@ MMC3 mmc3 (
 	.audio_b    (audio_out_b)
 );
 
-//*****************************************************************************//
-// Name   : MMC4                                                               //
-// Mappers: 10                                                                 //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Fire Emblem                                                        //
-//*****************************************************************************//
-MMC4 mmc4(
-	.clk        (clk),
-	.ce         (ppu_ce), // PPU_CE
-	.enable     (me[10]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: mmc4; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : MMC5                                                               //
@@ -321,6 +235,8 @@ MMC4 mmc4(
 // Games  : Castlevania III, Just Breed                                        //
 //*****************************************************************************//
 MMC5 mmc5(
+	.ss_en(ss_en), .ss_i(ss_m2), .ss_o(ss_m5),
+	.ss_mem(ss_mem), .ss_ma(ss_ma), .ss_mwe(ss_mwe), .ss_md(ss_md), .ss_mq(ss_mq),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (me[5]),
@@ -340,7 +256,7 @@ MMC5 mmc5(
 	.vram_ce_b  (vram_ce_b),
 	.irq_b      (irq_b),
 	.flags_out_b(flags_out_b),
-	.audio_in   (mmc5_audio),
+	.audio_in   (audio_in),       // a North American NES does not mix cartridge sound; the MMC5 sound registers stay (snd_mmc5)
 	.audio_b    (audio_out_b),
 	// Special ports
 	.audio_dout	(mmc5_data),
@@ -359,6 +275,7 @@ MMC5 mmc5(
 // Games  : Videomation                                                        //
 //*****************************************************************************//
 Mapper13 map13(
+	.ss_en(ss_en), .ss_i(ss_m5), .ss_o(ss_m13),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (me[13]),
@@ -382,36 +299,7 @@ Mapper13 map13(
 	.audio_b    (audio_out_b)
 );
 
-//*****************************************************************************//
-// Name   : Mapper 15                                                          //
-// Mappers: 15                                                                 //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Bao Xiao San Guo                                                   //
-//*****************************************************************************//
-Mapper15 map15(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[15]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map15; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : Bandai 16                                                          //
@@ -423,66 +311,9 @@ Mapper15 map15(
 wire map16_prg_write, map16_ovr;
 wire [7:0] map16_data_out;
 wire [17:0] map16_mapper_addr;
-Mapper16 map16(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[159] | me[153] | me[16]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b),
-	// Special Ports
-	.mapper_addr(map16_mapper_addr),
-	.mapper_data_in(mapper_data_in),
-	.mapper_data_out(map16_data_out),
-	.mapper_prg_write(map16_prg_write),
-	.mapper_ovr(map16_ovr)
-);
+// (removed for tangLoader: map16; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Jaleco 18                                                          //
-// Mappers: 18                                                                 //
-// Status : Needs Evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Pizza Pop!, Plasma Ball, USA Ice Hockey in FC                      //
-//*****************************************************************************//
-Mapper18 map18(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[18]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map18; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : BNROM                                                              //
@@ -492,6 +323,7 @@ Mapper18 map18(
 // Games  : Mashou, Deadly Towers                                              //
 //*****************************************************************************//
 Mapper34 map34(
+	.ss_en(ss_en), .ss_i(ss_m13), .ss_o(ss_m34),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (me[34]),
@@ -515,98 +347,11 @@ Mapper34 map34(
 	.audio_b    (audio_out_b)
 );
 
-//*****************************************************************************//
-// Name   : Mapper 41                                                          //
-// Mappers: 41                                                                 //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Caltron 6-in-1                                                     //
-//*****************************************************************************//
-Mapper41 map41(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[41]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map41; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Mapper 42                                                          //
-// Mappers: 42                                                                 //
-// Status : Not working                                                        //
-// Notes  : Used for converted FDS carts.                                      //
-// Games  : Love Warrior Nicol, Green Beret (unl)                              //
-//*****************************************************************************//
-Mapper42 map42(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[42]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map42; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Irem H3001                                                         //
-// Mappers: 65                                                                 //
-// Status : Needs evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Spartan X 2, Daiku no Gen-san 2                                    //
-//*****************************************************************************//
-Mapper65 map65(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[65]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map65; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : GxROM                                                              //
@@ -617,6 +362,7 @@ Mapper65 map65(
 //*****************************************************************************//
 wire mapper66_en = me[11] | me[38] | me[46] | me[86] | me[87] | me[101] | me[140] | me[66] | me[145] | me[149];
 Mapper66 map66(
+	.ss_en(ss_en), .ss_i(ss_m34), .ss_o(ss_m66),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (mapper66_en),
@@ -640,67 +386,9 @@ Mapper66 map66(
 	.audio_b    (audio_out_b)
 );
 
-//*****************************************************************************//
-// Name   : Sunsoft-3                                                          //
-// Mappers: 67, 190                                                            //
-// Status : Needs Evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Fantasy Zone II, Mito Koumon                                       //
-//*****************************************************************************//
-Mapper67 map67(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[67] | me[190]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map67; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Sunsoft-4                                                          //
-// Mappers: 68                                                                 //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : After Burner (J), Majaraja                                         //
-//*****************************************************************************//
-Mapper68 map68(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[68]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map68; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : Sunsoft FME-7                                                      //
@@ -710,6 +398,7 @@ Mapper68 map68(
 // Games  : Gimmick!, Barcode World, Hebereke                                  //
 //*****************************************************************************//
 Mapper69 map69(
+	.ss_en(ss_en), .ss_i(ss_m66), .ss_o(ss_m69),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (me[69]),
@@ -729,446 +418,37 @@ Mapper69 map69(
 	.vram_ce_b  (vram_ce_b),
 	.irq_b      (irq_b),
 	.flags_out_b(flags_out_b),
-	.audio_in   (ss5b_audio),
+	.audio_in   (audio_in),       // FME-7 boards have no 5B sound (Gimmick! is Japan/Europe only)
 	.audio_b    (audio_out_b)
 );
 
-//*****************************************************************************//
-// Name   : Codemasters/Camerica                                               //
-// Mappers: 71, 232                                                            //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Micro Machines, Big Nose the Caveman                               //
-//*****************************************************************************//
-Mapper71 map71(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[71] | me[232]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map71; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Jaleco JF-17                                                       //
-// Mappers: 72, 92                                                             //
-// Status : 72/92 - Needs evaluation/No audio samples.                         //
-// Notes  :                                                                    //
-// Games  : Pro Tennis (J), Pinball Quest (J), Pro Soccer (J)                  //
-//*****************************************************************************//
-Mapper72 map72(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[92] | me[72]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map72; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Mapper 77                                                          //
-// Mappers: 77                                                                 //
-// Status : Needs Evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Napoleon Senki                                                     //
-//*****************************************************************************//
-Mapper77 map77(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[77]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map77; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Holy Diver                                                         //
-// Mappers: 78, 70, 152                                                        //
-// Status : Needs testing overall                                             //
-// Notes  : Submapper 1 Requires NES 2.0                                       //
-// Games  : Holy Diver, Uchuusent                                              //
-//*****************************************************************************//
-Mapper78 map78(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[152] | me[70] | me[78]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map78; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : NINA                                                               //
-// Mappers: 79, 113, 133, 146, 148                                             //
-// Status : Working                                                            //
-// Notes  : 133 uses simplified (72 pin) version, 146 Duplicate of 79?         //
-// Games  : Tiles of Fate, Dudes with Attitude, Krazy Kreatures,               //
-//          Twin Eagle (146), Mahjong World (148), Jovial Race (133)           //
-//*****************************************************************************//
-Mapper79 map79(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[79] | me[113] | me[133] | me[146] | me[148]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map79; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Cony/Yoko (unlicensed)                                             //
-// Mappers: 83                                                                 //
-// Status : Supports all submappers, could use further evaluation              //
-// Notes  : No user ability to control dipswitch setting                       //
-// Games  : Fatal Fury 2, World Heroes 2, Dragon Ball Party                    //
-//*****************************************************************************//
-Mapper83 map83(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[83]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map83; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Sunsoft                                                            //
-// Mappers: 89, 93, 184                                                        //
-// Status : Needs Evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Tenka no Goikenban                                                 //
-//*****************************************************************************//
-Mapper89 map89(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[89] | me[93] | me[184]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map89; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Magic Dragon                                                       //
-// Mappers: 107                                                                //
-// Status : Needs Evaluation                                                   //
-// Notes  :                                                                    //
-// Games  : Magic Dragon                                                       //
-//*****************************************************************************//
-Mapper107 map107(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[107]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map107; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : GTROM                                                              //
-// Mappers: 111                                                                //
-// Status : Passes all tests except reflash test                               //
-// Notes  : No LED or self-reflash support                                     //
-// Games  : Super Homebrew War, Candelabra: Estoscerro, more homebrew          //
-//*****************************************************************************//
-Mapper111 map111(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[111]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map111; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Mapper 165                                                         //
-// Mappers: 165                                                                //
-// Status : Working                                                            //
-// Notes  : Possibly merge-able with MMC3, only used for one bootleg game      //
-// Games  : Fire Emblem (unl)                                                  //
-//*****************************************************************************//
-Mapper165 map165(
-	.clk        (clk),
-	.ce         (ppu_ce), // PPU_CE
-	.enable     (me[165]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map165; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Magic Floor                                                        //
-// Mappers: 218                                                                //
-// Status : Working                                                            //
-// Notes  : Appears unused in modern packs?                                    //
-// Games  : Magic Floor                                                        //
-//*****************************************************************************//
-Mapper218 map218(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[218]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map218; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Active Enterprises                                                 //
-// Mappers: 228                                                                //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Cheetamen                                                          //
-//*****************************************************************************//
-Mapper228 map228(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[228]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map228; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Maxi 15                                                            //
-// Mappers: 234                                                                //
-// Status : Needs Evaluation                                                   //
-// Notes  : The fact that this mapper needs a different cpu data in concerns me//
-//          either this indicates the mapper is not correctly written or that  //
-//          the system itself is not behaving correctly.                       //
-// Games  : Maxi-15 Pack (unl)                                                 //
-//*****************************************************************************//
-Mapper234 map234(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[234]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_from_ram),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map234; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : RAMBO1 (Tengen MMC3)                                               //
-// Mappers: 64, 158                                                            //
-// Status : Needs testing.  Irq might be slightly off.                         //
-// Notes  : Consider merging with MMC3                                         //
-// Games  : Rolling Thunder, Klax, Skull and Crossbones, Alien Syndrome (158)  //
-//*****************************************************************************//
-Rambo1 rambo1(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[64] | me[158]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: rambo1; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : NesEvent                                                           //
@@ -1178,6 +458,7 @@ Rambo1 rambo1(
 // Games  : Nintendo World Championships 1990 (start hack)                     //
 //*****************************************************************************//
 NesEvent nesev(
+	.ss_en(ss_en), .ss_i(ss_m69), .ss_o(ss_o),
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (me[105]),
@@ -1357,329 +638,26 @@ NesEvent nesev(
 // 	.audio_b    (audio_out_b)
 // );
 
-//*****************************************************************************//
-// Name   : Namco 163                                                          //
-// Mappers: 19, 210                                                            //
-// Status : Needs Evaluation                                                   //
-// Notes  : This mapper requires submappers for correct operation              //
-// Games  : Digital Devil Story, Battle Fleet, Famista                         //
-//*****************************************************************************//
-N163 n163(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[210] | me[19]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (n163_audio),
-	.audio_b    (audio_out_b),
-	// Special ports
-	.audio_dout	(n163_data)
-);
+// (removed for tangLoader: n163; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Waixing 162                                                        //
-// Mappers: 162                                                                //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Zelda - San Shen Zhi Li                                            //
-//*****************************************************************************//
-Mapper162 map162(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[162]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map162; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Nanjing 163                                                        //
-// Mappers: 163                                                                //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Final Fantasy VII (163), Pokemon Yellow (163)                      //
-//*****************************************************************************//
-Nanjing map163(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[163]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b),
-	// Special Ports
-	.ppu_ce     (ppu_ce),
-	.ppuflags   (ppuflags)
-);
+// (removed for tangLoader: map163; not a licensed North American NES board)
 
 
-//*****************************************************************************//
-// Name   : Waixing 164                                                        //
-// Mappers: 164                                                                //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Final Fantasy V                                                    //
-//*****************************************************************************//
-Mapper164 map164(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[164]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map164; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Sachen 8259                                                        //
-// Mappers: 137, 138, 139, 141, 150, 243                                       //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : The Great Wall (137), Silver Eagle (138), Hell Fighter (139),      //
-//          Super Cart 6 - 6 in 1(141), Strategist (150), Poker III (243)      //
-//*****************************************************************************//
-Sachen8259 sachen(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[137] | me[138] | me[139] | me[141] | me[150] | me[243]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: sachen; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Sachen JV001                                                       //
-// Mappers: 136, 147, 132, 173, 172, 36                                        //
-// Status : Working                                                            //
-// Notes  : 147 only tested with 60 pin version                                //
-// Games  : Wei Lai Xiao Zi (136), Chinese Kungfu (147), Creatom (132),        //
-//          F-15 City War (173), Mahjong Block (172), Strike Wolf (36)         //
-//*****************************************************************************//
-SachenJV001 sachenj(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[136] | me[147] | me[132] | me[173] | me[172] | me[36]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: sachenj; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Sachen NROM                                                        //
-// Mappers: 143                                                                //
-// Status : Working                                                            //
-// Notes  :                                                                    //
-// Games  : Dancing Blocks, Magical Mathematics                                //
-//*****************************************************************************//
-SachenNROM sachenn(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[143]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: sachenn; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : JY Company                                                         //
-// Mappers: 90, 209, 211, 35                                                   //
-// Status : Working (needs testing)                                            //
-// Notes  : 211 and 35 can be considered duplicates.                           //
-// Games  : Aladdin (90), Power Rangers 3 (209), Warioland II (35),            //
-//          Tiny Toon Adventures 6 (211)                                       //
-//*****************************************************************************//
-JYCompany jycompany(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[90] | me[209] | me[211] | me[35]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b),
-	// Special ports
-	.ppu_ce     (ppu_ce)
-);
+// (removed for tangLoader: jycompany; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Mapper 91                                                          //
-// Mappers: 91                                                                 //
-// Status : Working (Needs testing)                                            //
-// Notes  :                                                                    //
-// Games  : Street Fighter 3, Mortal Kombat II, Dragon Ball Z 2,               //
-//          Mario & Sonic 2,  Mario Rider,                                     //
-//          1995 Super HIK 4-in-1 (JY-016), 1995 Super HiK 4-in-1 (JY-017)     //
-//*****************************************************************************//
-Mapper91 map91(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[91]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b),
-	.chr_ain_o  (chr_ain)
-);
+// (removed for tangLoader: map91; not a licensed North American NES board)
 
-//*****************************************************************************//
-// Name   : Mapper 225                                                         //
-// Mappers: 225, 255                                                           //
-// Status : Working                                                            //
-// Notes  : Defining 225 as with 74'670 (4-nybble RAM) and 255 as without      //
-// Games  : 64-in-1 (225), 110-in-1 (255 - with glitched menu selection)       //
-//*****************************************************************************//
-Mapper225 map225(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[225] | me[255]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (audio_in),
-	.audio_b    (audio_out_b)
-);
+// (removed for tangLoader: map225; not a licensed North American NES board)
 
 //*****************************************************************************//
 // Name   : FDS                                                                //
@@ -1726,65 +704,15 @@ tri0 [1:0] fds_diskside_auto;
 // Notes  : Uses Mapper 31.15 (submapper) for NSF Player; NSF 1.0 only         //
 // Games  : Famicompo Pico 2014, NSF 1.0                                       //
 //*****************************************************************************//
-wire [5:0] exp_audioe;
-NSF nsfplayer(
-	.clk        (clk),
-	.ce         (ce),
-	.enable     (me[31]),
-	.flags      (flags),
-	.prg_ain    (prg_ain),
-	.prg_aout_b (prg_addr_b),
-	.prg_read   (prg_read),
-	.prg_write  (prg_write),
-	.prg_din    (prg_din),
-	.prg_dout_b (prg_dout_b),
-	.prg_allow_b(prg_allow_b),
-	.chr_ain    (chr_ain),
-	.chr_aout_b (chr_addr_b),
-	.chr_read   (chr_read),
-	.chr_allow_b(chr_allow_b),
-	.vram_a10_b (vram_a10_b),
-	.vram_ce_b  (vram_ce_b),
-	.irq_b      (irq_b),
-	.flags_out_b(flags_out_b),
-	.audio_in   (exp_audioe[5] ? ss5b_audio :
-	             exp_audioe[4] ? n163_audio :
-	             exp_audioe[3] ? mmc5_audio :
-	             exp_audioe[2] ? fds_audio  :
-	             exp_audioe[1] ? vrc7_audio :
-	             exp_audioe[0] ? vrc6_audio :
-					 audio_in),
-	.exp_audioe (exp_audioe),  // Expansion Enabled (0x0=None, 0x1=VRC6, 0x2=VRC7, 0x4=FDS, 0x8=MMC5, 0x10=N163, 0x20=SS5B
-	.audio_b    (audio_out_b),
-	.fds_din    (fds_data)
-);
+wire [5:0] exp_audioe = 6'd0;   // (NSF player removed)
+// (removed for tangLoader: nsfplayer; not a licensed North American NES board)
 
 wire [15:0] ss5b_audio;
-SS5b_mixed snd_5bm (
-	.clk(clk),
-	.ce(ce),
-	.enable(me[69] | (me[31] && exp_audioe[5])),
-	.wren(prg_write),
-	.addr_in(prg_ain),
-	.data_in(prg_din),
-	.audio_in(audio_in),
-	.audio_out(ss5b_audio)
-);
+// (removed for tangLoader: snd_5bm; not a licensed North American NES board)
 
 wire [15:0] n163_audio;
 wire [7:0] n163_data;
-namco163_mixed snd_n163 (
-	.clk(clk),
-	.ce(ce),
-	.submapper(flags[24:21]),
-	.enable(me[19] | (me[31] && exp_audioe[4])),
-	.wren(prg_write),
-	.addr_in(prg_ain),
-	.data_in(prg_din),
-	.data_out(n163_data),
-	.audio_in(audio_in),
-	.audio_out(n163_audio)
-);
+// (removed for tangLoader: snd_n163; not a licensed North American NES board)
 
 wire [15:0] mmc5_audio;
 wire [7:0] mmc5_data;
@@ -1844,6 +772,8 @@ wire [15:0] vrc6_audio;
 reg [6:0] prg_mask;
 reg [6:0] chr_mask;
 reg [1023:0] me;
+assign mapper_ok = me[171] | me[155] | me[1] | mapper28_en | me[9] | mmc3_en | me[5] | me[13] | me[34] |
+                   mapper66_en | me[69] | me[105];
 
 always @* begin
 	me = 1023'd0;
@@ -1876,8 +806,7 @@ always @* begin
 	{prg_addr_b, prg_allow_b, chr_addr_b, vram_a10_b, vram_ce_b, chr_allow_b, prg_dout_b, chr_dout_b, irq_b, audio_out_b};
 
 	// Currently only used for Mapper 16 EEPROM. Expand if needed.
-	{mapper_addr, mapper_data_out, mapper_prg_write, mapper_ovr} = (me[159] | me[16]) ?
-		{map16_mapper_addr, map16_data_out, map16_prg_write, map16_ovr} : 28'd0;
+	{mapper_addr, mapper_data_out, mapper_prg_write, mapper_ovr} = 28'd0;   // (Bandai EEPROM mapper removed)
 
 	{diskside_auto} = {fds_diskside_auto};
 

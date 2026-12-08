@@ -54,6 +54,12 @@ module sdram_nes #(
 	input [7:0]       dinB,       // data input from ppu
 	input             oeB,        // cpu requests data
 	output reg [7:0]  doutB,      // data output to ppu
+    // JSJ/tangLoader save states (jsj/tl_nes/tl_nes_ss.sv): while ss_sync,
+    // no CPU/PPU request is taken, the request edge detectors follow the
+    // inputs, and doutA/doutB take the saved values.
+    input             ss_sync,
+    input      [7:0]  ss_forceA,
+    input      [7:0]  ss_forceB,
 
     // RISC-V softcore
     input      [20:1] rv_addr,      // 2MB RV memory space, bank 2
@@ -122,8 +128,8 @@ reg  [2:0] next_we;
 reg  [2:0] next_oe;
 
 reg oeA_d, oeB_d, weA_d, weB_d;
-wire reqA = (~oeA_d & oeA) || (~weA_d & weA);
-wire reqB = (~oeB_d & oeB) || (~weB_d & weB);
+wire reqA = ((~oeA_d & oeA) || (~weA_d & weA)) && !ss_sync;
+wire reqB = ((~oeB_d & oeB) || (~weB_d & weB)) && !ss_sync;
 
 reg clkref_r;
 always @(posedge clk) clkref_r <= clkref;
@@ -347,6 +353,10 @@ always @(posedge clk) begin
                 PORT_B: doutB <= dq_byte;
                 default: ;
                 endcase
+            end
+            if (ss_sync) begin
+                oeA_d <= oeA; weA_d <= weA; oeB_d <= oeB; weB_d <= weB;
+                doutA <= ss_forceA; doutB <= ss_forceB;
             end
 
             // RV

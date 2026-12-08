@@ -1,6 +1,17 @@
 // MMC5 Mapper aka "WTF were they thinking?!"
 
 module MMC5(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain, and the
+	// 1 KB expansion RAM through the ss_m* port while ss_mem (address
+	// ss_ma, data one clock later on ss_mq)
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
+	input        ss_mem,
+	input  [9:0] ss_ma,
+	input        ss_mwe,
+	input  [7:0] ss_md,
+	output [7:0] ss_mq,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -99,8 +110,26 @@ wire ppu_sprite16 = ppuflags[1];
 wire [8:0] ppu_cycle = ppuflags[10:2];
 wire [8:0] ppu_scanline = ppuflags[19:11];
 
+// save-state chain: ss_i -> ExRAM read latches (ss_c4) -> vscroll (ss_c3)
+// -> split tile counter (ss_c2) -> IRQ (ss_c1) -> registers -> ss_o
+wire ss_c1, ss_c2, ss_c3, ss_c4;
+
 // Handle IO register writes
 always @(posedge clk) begin
+	if (ss_en)
+		{prg_mode, chr_mode, prg_protect_1, prg_protect_2, extended_ram_mode, mirroring, fill_tile, fill_attr,
+		 prg_ram_bank, prg_bank_0, prg_bank_1, prg_bank_2, prg_bank_3,
+		 chr_bank_0, chr_bank_1, chr_bank_2, chr_bank_3, chr_bank_4, chr_bank_5,
+		 chr_bank_6, chr_bank_7, chr_bank_8, chr_bank_9, chr_bank_a, chr_bank_b,
+		 upper_chr_bank_bits, chr_last, vsplit_startstop, vsplit_enable, vsplit_side, vsplit_scroll, vsplit_bank,
+		 irq_scanline, irq_enable, multiplier_1, multiplier_2, old_ppu_sprite16} <=
+		{prg_mode, chr_mode, prg_protect_1, prg_protect_2, extended_ram_mode, mirroring, fill_tile, fill_attr,
+		 prg_ram_bank, prg_bank_0, prg_bank_1, prg_bank_2, prg_bank_3,
+		 chr_bank_0, chr_bank_1, chr_bank_2, chr_bank_3, chr_bank_4, chr_bank_5,
+		 chr_bank_6, chr_bank_7, chr_bank_8, chr_bank_9, chr_bank_a, chr_bank_b,
+		 upper_chr_bank_bits, chr_last, vsplit_startstop, vsplit_enable, vsplit_side, vsplit_scroll, vsplit_bank,
+		 irq_scanline, irq_enable, multiplier_1, multiplier_2, old_ppu_sprite16, ss_c1};
+	else begin
 	if (ce) begin
 	if (prg_write && prg_ain[15:10] == 6'b010100) begin // $5000-$53FF
 		//if (prg_ain <= 16'h5113) $write("%X <= %X (%d)\n", prg_ain, prg_din, ppu_scanline);
@@ -161,21 +190,34 @@ always @(posedge clk) begin
 			chr_last <= 0;
 	end
 
-	// Mode 0/1 - Not readable (returns open bus), can only be written while the PPU is rendering (otherwise, 0 is written)
-	// Mode 2 - Readable and writable
-	// Mode 3 - Read-only
-	if (extended_ram_mode != 3) begin
-		if (ppu_ce && !ppu_in_frame && !extended_ram_mode[1] && chr_write && (mirrbits == 2) && chr_ain[13])
-			expansion_ram[chr_ain[9:0]] <= chr_din;
-		else if (ce && prg_write && prg_ain[15:10] == 6'b010111) // $5C00-$5FFF
-			expansion_ram[prg_ain[9:0]] <= (extended_ram_mode[1] || ppu_in_frame) ? prg_din : 8'd0;
-	end
-
 	if (~enable) begin
 		prg_bank_3 <= 7'h7F;
 		prg_mode <= 3;
 	end
+	end
 end
+assign ss_o = prg_mode[1];
+
+// Expansion RAM writes (one write port; the save-state port while ss_mem)
+// Mode 0/1 - Not readable (returns open bus), can only be written while the PPU is rendering (otherwise, 0 is written)
+// Mode 2 - Readable and writable
+// Mode 3 - Read-only
+reg       ex_we;
+reg [9:0] ex_wa;
+reg [7:0] ex_wd;
+always @* begin
+	ex_we = 0; ex_wa = chr_ain[9:0]; ex_wd = chr_din;
+	if (ss_mem) begin
+		ex_we = ss_mwe; ex_wa = ss_ma; ex_wd = ss_md;
+	end else if (extended_ram_mode != 3) begin
+		if (ppu_ce && !ppu_in_frame && !extended_ram_mode[1] && chr_write && (mirrbits == 2) && chr_ain[13])
+			ex_we = 1;
+		else if (ce && prg_write && prg_ain[15:10] == 6'b010111) begin // $5C00-$5FFF
+			ex_we = 1; ex_wa = prg_ain[9:0]; ex_wd = (extended_ram_mode[1] || ppu_in_frame) ? prg_din : 8'd0;
+		end
+	end
+end
+always @(posedge clk) if (ex_we) expansion_ram[ex_wa] <= ex_wd;
 
 // Read from MMC5
 always @* begin
@@ -200,7 +242,9 @@ end
 // Determine IRQ handling
 reg last_scanline;
 wire irq_trig = (irq_scanline != 0 && irq_scanline < 240 && ppu_scanline == {1'b0, irq_scanline});
-always @(posedge clk) if (ce || ppu_ce) begin
+assign ss_c1 = irq_pending;
+always @(posedge clk) if (ss_en) {irq_pending, last_scanline} <= {irq_pending, last_scanline, ss_c2};
+else if (ce || ppu_ce) begin
 	last_scanline <= ppu_scanline[0];
 
 	if ((ce && prg_read && prg_ain == 16'h5204) || ~ppu_in_frame)
@@ -231,14 +275,18 @@ always @* begin
 	end
 end
 
-always @(posedge clk) if (ppu_ce) begin
+assign ss_c2 = last_in_split_area;
+always @(posedge clk) if (ss_en) {last_in_split_area, cur_tile} <= {last_in_split_area, cur_tile, ss_c3};
+else if (ppu_ce) begin
 	last_in_split_area <= in_split_area;
 	if (ppu_cycle[2:0] == 0 && ppu_cycle < 336)
 		cur_tile <= new_cur_tile;
 end
 
 // Keep track of scroll
-always @(posedge clk) if (ppu_ce) begin
+assign ss_c3 = vscroll[7];
+always @(posedge clk) if (ss_en) vscroll <= {vscroll[6:0], ss_c4};
+else if (ppu_ce) begin
 	if (ppu_cycle == 319)
 		vscroll <= ppu_scanline[8] ? vsplit_scroll :
 		(vscroll == 239) ? 8'b0 : vscroll + 8'b1;
@@ -303,11 +351,18 @@ end
 // 1 - Use as extended attribute data OR an extra nametable
 // 2 - Use as ordinary RAM
 // 3 - Use as ordinary RAM, write protected
-wire [9:0] exram_read_addr = extended_ram_mode[1] ? prg_ain[9:0] : insplit ? split_addr : chr_ain[9:0];
+// (last_read_ram is not in the chain: with the console held it is just the
+// RAM at an address that only depends on chained state, so it settles
+// again by itself one clock after a session.)
+wire [9:0] exram_read_addr = ss_mem ? ss_ma : extended_ram_mode[1] ? prg_ain[9:0] : insplit ? split_addr : chr_ain[9:0];
+assign ss_mq = last_read_ram;
 
+always @(posedge clk) last_read_ram <= expansion_ram[exram_read_addr];
+
+assign ss_c4 = last_read_exattr[7];
 always @(posedge clk) begin
-	last_read_ram <= expansion_ram[exram_read_addr];
-
+	if (ss_en) {last_read_exattr, last_chr_read, last_read_vram} <= {last_read_exattr, last_chr_read, last_read_vram, ss_i};
+	else if (!ss_mem) begin
 	if ((ppu_cycle[2] == 0) && (ppu_cycle[1] == 0) && ppu_in_frame) begin
 		last_read_exattr <= last_read_ram;
 	end
@@ -316,6 +371,7 @@ always @(posedge clk) begin
 
 	if (!chr_read && last_chr_read)
 		last_read_vram <= extended_ram_mode[1] ? 8'b0 : last_read_ram;
+	end
 end
 
 // Compute PRG address to read from.
@@ -450,6 +506,7 @@ always @(posedge clk) begin
 end
 
 APU mmc5apu(
+	.ss_en(1'b0), .ss_i(1'b0), .ss_o(),   // save states: not in the chain (MMC5 is not supported yet)
 	.MMC5           (1),
 	.clk            (clk),
 	.ce             (ce),

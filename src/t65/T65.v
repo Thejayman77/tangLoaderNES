@@ -153,6 +153,11 @@ module T65(
     output reg [23:0] A /* synthesis syn_keep=1 */,
     input [7:0] DI /* synthesis syn_keep=1 */,
     output [7:0] DO /* synthesis syn_keep=1 */,
+    // JSJ/tangLoader save states: while ss_en, every state register shifts
+    // one place along the chain ss_i -> ... -> ss_o (jsj/ss, docs/STATES.md)
+    input ss_en,
+    input ss_i,
+    output ss_o,
     // 6502 registers (MSB) PC, SP, P, Y, X, A (LSB)
     output [63:0] Regs,
     // DEBUG
@@ -321,8 +326,10 @@ T65_ALU alu(
 
 // the 65xx design requires at least two clock cycles before
 // starting its reset sequence (according to datasheet)
+wire ss_1, ss_2, ss_3, ss_4;
 always @(posedge Clk) begin
-    if (~Res_n) begin
+    if (ss_en) {Res_n_i, Res_n_d} <= {Res_n_i, Res_n_d, ss_i};
+    else if (~Res_n) begin
         Res_n_i <= 1'b0;
         Res_n_d <= 1'b0;
     end else begin
@@ -331,8 +338,14 @@ always @(posedge Clk) begin
     end
 end
 
+assign ss_1 = Res_n_i;
 always @(posedge Clk) begin
-    if (~Res_n_i) begin
+    if (ss_en) begin
+        {PC, IR, S[7:0], WRn_i, NMICycle, IRQCycle, rdy_mod} <= {PC, IR, S[7:0], WRn_i, NMICycle, IRQCycle, rdy_mod, ss_1};
+        ALU_Op_r <= T_ALU_OP'({ALU_Op_r[3:0], PC[15]});
+        Write_Data_r <= T_Write_Data'({Write_Data_r[2:0], ALU_Op_r[4]});
+        Set_Addr_To_r <= T_Set_Addr_To'({Set_Addr_To_r[0], Write_Data_r[3]});
+    end else if (~Res_n_i) begin
         PC <= 0;        // Program Counter
         IR <= 0;
         S <= 0;         // Dummy
@@ -431,9 +444,12 @@ end
 
 assign PCAdder = PCAdd ? PC[7:0] + {DL[7], DL} : {1'b0, PC[7:0]};
 
+assign ss_2 = Set_Addr_To_r[1];
 always @(posedge Clk) begin
     reg [7:0] tmpP;     //Lets try to handle loading P at mcycle=0 and set/clk flags at same cycle
 
+    if (ss_en) {ABC[7:0], X[7:0], Y[7:0], P, SO_n_o} <= {ABC[7:0], X[7:0], Y[7:0], P, SO_n_o, ss_2};
+    else begin
     if (~Res_n_i) begin
         P <= 0;         // ensure we have nothing set on reset      
     end else if (Enable) begin
@@ -490,8 +506,10 @@ always @(posedge Clk) begin
     SO_n_o <= SO_n;
     if (SO_n_o && ~SO_n)
         P[Flag_V] <= 1'b1;
+    end
 
   end
+assign ss_3 = ABC[7];
 
   //-------------------------------------------------------------------------
   //
@@ -500,7 +518,8 @@ always @(posedge Clk) begin
   //-------------------------------------------------------------------------
   
   always @(posedge Clk) begin
-    if (~Res_n_i) begin
+    if (ss_en) {BusA_r, BusB, BusB_r, AD, BAL, BAH, DL, NMI_entered} <= {BusA_r, BusB, BusB_r, AD, BAL, BAH, DL, NMI_entered, ss_3};
+    else if (~Res_n_i) begin
         BusA_r <= 0;
         BusB <= 0;
         BusB_r <= 0;
@@ -635,8 +654,10 @@ end
   //
   //-----------------------------------------------------------------------
   
+assign ss_4 = BusA_r[7];
 always @(posedge Clk) begin
-    if (~Res_n_i) begin
+    if (ss_en) {MCycle, RstCycle, NMIAct, IRQReq, NMIReq, IRQ_n_o, NMI_n_o} <= {MCycle, RstCycle, NMIAct, IRQReq, NMIReq, IRQ_n_o, NMI_n_o, ss_4};
+    else if (~Res_n_i) begin
         MCycle <= 1;
         RstCycle <= 1;
         NMIAct <= 0;
@@ -675,5 +696,6 @@ always @(posedge Clk) begin
         end
     end
   end
+assign ss_o = MCycle[2];
 
 endmodule

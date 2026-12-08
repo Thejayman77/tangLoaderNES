@@ -55,6 +55,10 @@ endmodule
 
 // #13 - CPROM - Used by Videomation
 module Mapper13(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -97,8 +101,10 @@ wire vram_ce;
 reg [15:0] flags_out = 0;
 
 reg [1:0] chr_bank;
+assign ss_o = chr_bank[1];
 always @(posedge clk) begin
-	if (~enable) begin
+	if (ss_en) chr_bank <= {chr_bank[0], ss_i};
+	else if (~enable) begin
 		chr_bank <= 0;
 	end else if (ce) begin
 		if (prg_ain[15] && prg_write)
@@ -109,7 +115,9 @@ end
 assign prg_aout = {7'b00_0000_0, prg_ain[14:0]};
 assign prg_allow = prg_ain[15] && !prg_write;
 assign chr_allow = flags[15];
-assign chr_aout = {8'b01_0000_00, chr_ain[12] ? chr_bank : 2'b00, chr_ain[11:0]};
+// JSJ/tangLoader: CHR RAM at 0x200000 like every other board (was 0x100000), so
+// save states reach all 16 KB (0x200000-0x203FFF)
+assign chr_aout = {8'b10_0000_00, chr_ain[12] ? chr_bank : 2'b00, chr_ain[11:0]};
 assign vram_ce = chr_ain[13];
 assign vram_a10 = flags[14] ? chr_ain[10] : chr_ain[11];
 
@@ -208,6 +216,10 @@ endmodule
 // 145 - Sachen
 // 149 - Sachen
 module Mapper66(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -263,8 +275,10 @@ wire Mapper87 = (mapper == 87);
 wire Mapper145 = (mapper == 145);
 wire Mapper149 = (mapper == 149);
 
+assign ss_o = prg_bank[4];
 always @(posedge clk)
-if (~enable) begin
+if (ss_en) {prg_bank, chr_bank} <= {prg_bank, chr_bank, ss_i};
+else if (~enable) begin
 	prg_bank <= 0;
 	chr_bank <= 0;
 end else if (ce) begin
@@ -310,6 +324,10 @@ endmodule
 
 // 34 - BxROM or NINA-001
 module Mapper34(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -356,8 +374,10 @@ reg [5:0] prg_bank;
 reg [3:0] chr_bank_0, chr_bank_1;
 
 wire NINA = (flags[13:11] != 0); // NINA is used when there is more than 8kb of CHR
+assign ss_o = prg_bank[5];
 always @(posedge clk)
-if (~enable) begin
+if (ss_en) {prg_bank, chr_bank_0, chr_bank_1} <= {prg_bank, chr_bank_0, chr_bank_1, ss_i};
+else if (~enable) begin
 	prg_bank <= 0;
 	chr_bank_0 <= 0;
 	chr_bank_1 <= 1; // To be compatible with BxROM
@@ -887,6 +907,10 @@ endmodule
 // Tepples/Multi-discrete mapper
 // This mapper can emulate other mappers,  such as mapper #0, mapper #2
 module Mapper28(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -925,7 +949,7 @@ assign flags_out_b  = enable ? flags_out : 16'hZ;
 assign audio_b      = enable ? {1'b0, audio_in[15:1]} : 16'hZ;
 
 wire [21:0] prg_aout, chr_aout;
-wire prg_allow;
+// prg_allow: declared as an output above
 wire chr_allow;
 reg vram_a10;
 reg [7:0] chr_dout;
@@ -949,7 +973,8 @@ wire allow_select = (mapper == 8'd28);
 wire extend_bit = (mapper == 97);
 
 always @(posedge clk)
-if (~enable) begin
+if (ss_en) {mode, outer, inner, selreg, security, a53chr} <= {mode, outer, inner, selreg, security, a53chr, ss_i};
+else if (~enable) begin
 	mode[5:2] <= 0;         // NROM mode, 32K mode
 	outer[5:0] <= 6'h3f;    // last bank
 	inner <= 0;
@@ -1056,6 +1081,7 @@ assign prg_allow = prg_ain[15] && !prg_write || prg_is_ram;
 assign prg_conflict = prg_ain[15] && (mapper == 3) && (submapper != 1);
 assign chr_allow = flags[15];
 assign chr_aout = {7'b10_0000_0, a53chr, chr_ain[12:0]};
+assign ss_o = mode[5];
 wire [4:0] submapper = flags[24:21];
 assign has_chr_dout = (mapper == 185) && (((submapper == 0) && (security[1:0] == 2'b00))
 		|| ((submapper == 4) && (security[1:0] != 2'b00))

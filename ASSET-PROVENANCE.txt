@@ -1,0 +1,58 @@
+Inherited NES assets — review dated 2026-12-06
+
+The tangLoader release tree (December 2026) omits src/roms/nes15.hex and its
+license file (game files stay out of the release), the legacy DualShock pad
+files (dualshock_controller.v is non-commercial only) and upstream's standalone
+build files. None is used by the integrated build, jsj/tl_nes. The records
+below stay for provenance.
+
+src/roms/nes15.hex
+Author: Mathew Brenaman, 2011. License: BSD-2-Clause; full notice in
+licenses/NES15-BSD-2-Clause.txt. This is a homebrew puzzle, not a commercial
+NES ROM dump. Decoding the hexadecimal bytes gives an exact match to
+nes15-1.0.0/nes15-NTSC.nes in the preserved author distribution at:
+https://github.com/christopherpow/nes-test-roms/tree/95d8f621ae55cee0d09b91519a8989ae0e64753b/nes15-1.0.0
+Decoded SHA-256: 01b0507abdee44e6b78edcbe95f1de951c9d7ec39e7fcc5306f5e06b732ef92c
+The archive includes the author's README, source and license. Retain the
+notice with any copy of the demo. It is not embedded in the tangLoader NES
+bitstream: jsj/tl_nes/tl_nes.tcl does not include src/game_data.v.
+
+src/usb_hid_host_rom.v and src/usb_hid_host_rom.hex
+Both match nand2mario/usb_hid_host exactly at commit
+6d3819d842f68e1a53a94d2f9e107d4e86e5cdee:
+https://github.com/nand2mario/usb_hid_host/tree/6d3819d842f68e1a53a94d2f9e107d4e86e5cdee
+That revision includes Apache-2.0; its full text is preserved in
+licenses/USB-HID-HOST-Apache-2.0.txt. The repository credits work by hi631.
+The local src/usb_hid_host.v has inherited reset handling changes and is
+not byte-identical to the referenced host HDL. No new HDL changes here.
+These are legacy NESTang components, not the tangLoader USB implementation;
+none is included by jsj/tl_nes/tl_nes.tcl. The ROM is host microcode, not a
+game ROM. This records upstream's grant and exact payload provenance; it
+does not claim a completed review of all earlier USB implementation sources.
+
+src/roms/helloworld.hex
+An unused legacy demo with no confirmed asset-specific grant in this review.
+The coordinated public source export excludes it. The optional reference
+in src/game_data.v is commented out. The private original is retained.
+
+Scope
+This record does not clear the shared VGA font, screenshots, vendor IP or
+all other inherited files. Those remain separate release-review items.
+
+Public source export scope
+The original doc/images pictures all match NESTang v0.12. Documentation
+links to that pinned upstream revision instead of redistributing the images.
+The pre-0.7 nes2img SD-image packer, its helpers and its background are also
+omitted. It is explicitly obsolete upstream and is not the tangLoader card
+workflow. Private originals and upstream attribution remain intact.
+
+Integrated release scope update — 2026-12-06
+The Nano 20K tangLoader build now instantiates the hardware rPLL directly,
+with all 22 PLL parameters and 15 port connections checked against the
+previous wrapper. The clock frequencies and SDRAM phase are unchanged.
+The coordinated source export omits legacy Gowin wrappers/project fragments
+and src/usb_hid_host.v, src/usb_hid_host_rom.v and its microcode hex. None is
+an integrated build input. Earlier USB lineage review therefore does not
+block this integrated release; these files are not being redistributed in
+its source bundle. Original private files and upstream notices are retained.
+Standalone and Primer builds require the upstream NESTang source tree.

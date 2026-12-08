@@ -7,7 +7,7 @@ Limitations,
 
 * Currently only USB low-speed gamepads are supported. So controllers like PS5 or Xbox 360 pads are not compatible. We do not have a compatible controller list yet. But here are two that I've tested,
 
-<img src="images/usb_gamepad2.jpg" width=400>
+[Upstream illustration: usb_gamepad2.jpg](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/usb_gamepad2.jpg)
 
 * Tang Primer 25K only has one USB port. So you can only connect one gamepad. For Tang Nano 20K, you need to connect the circuitry yourself. 
 
@@ -23,7 +23,7 @@ Then wire things up correctly, refer to the image above and the [Tang Nano 20K p
 * For controller 2, connect D+ to pin 56 and D- to pin 54.
 * Connect four 15K ohm resistors from D-/D+ to GND.
 
-<img src="images/usb_gamepad1.jpg" width=400>
+[Upstream illustration: usb_gamepad1.jpg](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/usb_gamepad1.jpg)
 
 Please note that using the resistors is necessary for stability.
 

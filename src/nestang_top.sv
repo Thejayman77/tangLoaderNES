@@ -240,6 +240,7 @@ wire [31:0] status;
 
 // Main NES machine
 NES nes(
+    .ss_en(1'b0), .ss_i(1'b0), .ss_o(), .ss_ready(), .ss_ok(), .ss_mem(1'b0), .ss_ma(11'd0), .ss_mwe(1'b0), .ss_md(8'd0), .ss_mq(),  // save states unused here
     .clk(clk), .reset_nes(reset_nes), .cold_reset(1'b0),
     .sys_type(system_type), .nes_div(nes_ce),
     .mapper_flags(mapper_flags),
@@ -292,6 +293,7 @@ end
 
 // From sdram_nes.v or sdram_sim.v
 sdram_nes sdram (
+    .ss_sync(1'b0), .ss_forceA(8'd0), .ss_forceB(8'd0),  // save states unused here
     .clk(fclk), .clkref(clkref), .resetn(sys_resetn), .busy(sdram_busy),
 
     .SDRAM_DQ(IO_sdram_dq), .SDRAM_A(O_sdram_addr), .SDRAM_BA(O_sdram_ba), 

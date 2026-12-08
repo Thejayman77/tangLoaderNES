@@ -23,11 +23,11 @@ My messy but working set up looks like this:
 
 Top side:
 
-<img src="images/linux_top.jpg" width=400>
+[Upstream illustration: linux_top.jpg](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/linux_top.jpg)
 
 Bottom side is the MangoPi:
 
-<img src="images/linux_bottom.jpg" width=400>
+[Upstream illustration: linux_bottom.jpg](https://github.com/nand2mario/nestang/blob/869140ca36953e6f0395de357a86c90823f84585/doc/images/linux_bottom.jpg)
 
 Of course a 3d-printed box would be great. If you design one, please kindly contribute your design (email me).
 

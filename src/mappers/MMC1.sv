@@ -2,10 +2,14 @@
 
 // If vram_ce is set, {vram_a10, chr_aout[9:0]} are used to access the NES internal VRAM instead.
 module MMC1(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
-	input [31:0] flags,       // Cart flags
+	input [63:0] flags,       // Cart flags ([35]: SOROM, set by tangLoader)
 	input [15:0] prg_ain,     // prg address
 	inout [21:0] prg_aout_b,  // prg address out
 	input        prg_read,    // prg read
@@ -78,7 +82,8 @@ wire [2:0] prg_size = flags[10:8];
 
 // Update shift register
 always @(posedge clk) 
-	if (~enable) begin
+	if (ss_en) {shift, control, chr_bank_0, chr_bank_1, prg_bank, delay_ctrl} <= {shift, control, chr_bank_0, chr_bank_1, prg_bank, delay_ctrl, ss_i};
+	else if (~enable) begin
 		shift <= 5'b10000;
 		control <= 5'b0_11_00;
 		chr_bank_0 <= 0;
@@ -148,11 +153,16 @@ always @* begin
 end
 
 assign vram_a10 = vram_a10_t;
+assign ss_o = shift[4];
 assign vram_ce = chr_ain[13];
 
 wire prg_is_ram = prg_ain >= 'h6000 && prg_ain < 'h8000;
 assign prg_allow = prg_ain[15] && !prg_write || prg_is_ram;
-wire [21:0] prg_ram = {9'b11_1100_000, prg_ain[12:0]};
+// SOROM (16 KB, flags[35]): bit 3 of $A000 picks the RAM chip. 0 = the chip
+// with the battery (as Mesen maps it): 0x3C0000, the saved page; 1 = plain
+// work RAM at 0x3C2000. (4 KB CHR mode: games keep $C000 bit 3 the same.)
+wire sorom = flags[35];
+wire [21:0] prg_ram = {8'b11_1100_00, sorom & chr_bank_0[3], prg_ain[12:0]};
 
 assign prg_aout = prg_is_ram ? prg_ram : prg_aout_tmp;
 assign chr_allow = flags[15];
@@ -162,6 +172,10 @@ endmodule
 
 // #105 - NES-EVENT. Retrofits an MMC1 with lots of extra logic.
 module NesEvent(
+	// JSJ/tangLoader save states (docs/STATES.md): shift chain
+	input        ss_en,
+	input        ss_i,
+	output       ss_o,
 	input        clk,         // System clock
 	input        ce,          // M2 ~cpu_clk
 	input        enable,      // Mapper enabled
@@ -195,12 +209,14 @@ wire [21:0] mmc1_chr_addr;
 wire [3:0] mmc1_chr = mmc1_chr_addr[16:13]; // Upper 4 CHR output control bits from MMC chip
 wire [21:0] mmc1_aout;                 // PRG output address from MMC chip
 wire irq;
+wire ss_mmc1;
 
 MMC1 mmc1_nesevent(
+	.ss_en(ss_en), .ss_i(ss_i), .ss_o(ss_mmc1),   // save states: chain ss_i -> MMC1 -> counter -> ss_o
 	.clk        (clk),
 	.ce         (ce),
 	.enable     (enable),
-	.flags      (flags),
+	.flags      ({32'd0, flags}),
 	.prg_ain    (prg_ain),
 	.prg_aout_b (mmc1_aout),
 	.prg_read   (prg_read),
@@ -231,9 +247,11 @@ MMC1 mmc1_nesevent(
 reg unlocked, old_val;
 reg [29:0] counter;
 
-reg [3:0] oldbits;
+reg [3:0] oldbits;   // (written, never read: not in the chain)
+assign ss_o = unlocked;
 always @(posedge clk)
-if (~enable) begin
+if (ss_en) {unlocked, old_val, counter} <= {unlocked, old_val, counter, ss_mmc1};
+else if (~enable) begin
 	old_val <= 0;
 	unlocked <= 0;
 	counter <= 0;

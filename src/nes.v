@@ -19,6 +19,9 @@
 // https://forums.nesdev.com/viewtopic.php?f=3&t=14120
 
 module DmaController(
+	input ss_en,                   // JSJ/tangLoader save states: shift chain
+	input ss_i,
+	output ss_o,
 	input clk,
 	input ce,
 	input reset,
@@ -44,7 +47,8 @@ reg [7:0] sprite_dma_lastval;
 reg [15:0] sprite_dma_addr;     // sprite dma source addr
 wire [8:0] new_sprite_dma_addr = sprite_dma_addr[7:0] + 8'h01;
 
-always @(posedge clk) if (reset) begin
+always @(posedge clk) if (ss_en) {dmc_state, spr_state, sprite_dma_lastval, sprite_dma_addr} <= {dmc_state, spr_state, sprite_dma_lastval, sprite_dma_addr, ss_i};
+else if (reset) begin
 	dmc_state <= 0;
 	spr_state <= 0;
 	sprite_dma_lastval <= 0;
@@ -62,6 +66,7 @@ end else if (ce) begin
 end
 
 assign pause_cpu = (spr_state[0] || dmc_trigger);
+assign ss_o = dmc_state;
 assign dmc_ack   = (dmc_state == 1 && !odd_cycle);
 assign aout_enable = dmc_ack || spr_state[1];
 assign read = !odd_cycle;
@@ -72,6 +77,23 @@ endmodule
 
 module NES(
 	input         clk,
+	input         pause,          // JSJ/tangLoader: freeze the whole console (in-game menu)
+	// JSJ/tangLoader save states (docs/STATES.md). With the console paused
+	// (ss_ready), ss_en shifts every state register one place along the
+	// chain ss_i -> CPU, DMA, APU, PPU, mapper -> ss_o; the PPU's OAM,
+	// sprite temp and palette RAMs are reached through the ss_m* port.
+	// ss_ok: the loaded game's mapper keeps its state in the chain.
+	input         ss_en,
+	input         ss_i,
+	output        ss_o,
+	output        ss_ready,
+	output        ss_ok,
+	output        mapper_ok,      // JSJ/tangLoader: the cartridge's mapper is in this core
+	input         ss_mem,
+	input  [10:0] ss_ma,          // [10]: MMC5 expansion RAM (cart), else the PPU RAMs
+	input         ss_mwe,
+	input   [7:0] ss_md,
+	output  [7:0] ss_mq,
 	input         reset_nes,
 	input         cold_reset,
 	input   [1:0] sys_type,
@@ -204,8 +226,14 @@ reg [2:0] cpu_tick_count;
 
 wire skip_ppu_cycle = (cpu_tick_count == 4) && (ppu_tick == 0);
 
-always @(posedge clk) begin
-	if (~freeze_clocks | ~(div_ppu == (div_ppu_n - 1'b1))) begin
+// JSJ/tangLoader pause: hold the same whole-system stall as the de-jitter
+// freeze below (div_ppu one short of a PPU tick, where no CPU tick can fall
+// either), so CPU, PPU, APU and the cartridge all stop between cycles and
+// resume exactly where they were.
+wire [5:0] ssn;   // chain: ss_i -> clocks -> open bus -> joy_out -> cpu -> dma -> apu -> ppu -> mapper -> ss_o
+assign ss_ready = pause && div_ppu == (div_ppu_n - 1'b1);
+always @(posedge clk) if (ss_en) {odd_or_even, div_cpu, div_ppu, ppu_tick, freeze_clocks, faux_pixel_cnt} <= {odd_or_even, div_cpu, div_ppu, ppu_tick, freeze_clocks, faux_pixel_cnt, ss_i}; else begin
+	if ((~freeze_clocks & ~pause) | ~(div_ppu == (div_ppu_n - 1'b1))) begin
 		if (~skip_ppu_cycle)
 			div_cpu <= cpu_ce || (ppu_ce && div_cpu > div_cpu_n) ? 1'b1 : div_cpu + 1'b1;
 
@@ -251,6 +279,7 @@ always @(posedge clk) begin
 		cpu_tick_count <= 0;
 	end
 end
+assign ssn[0] = odd_or_even;
 
 
 /**********************************************************/
@@ -269,6 +298,7 @@ wire apu_irq;
 // of M2, which corresponds with CPU ce, so no latches needed.
 
 T65 cpu(
+	.ss_en(ss_en), .ss_i(ssn[2]), .ss_o(ssn[3]),
 	.Mode   (0),
 	.BCD_en (0),
 
@@ -305,6 +335,7 @@ wire mr_int      = dma_aout_enable ? dma_read  : cpu_rnw;
 wire mw_int      = dma_aout_enable ? !dma_read : !cpu_rnw;
 
 DmaController dma(
+	.ss_en(ss_en), .ss_i(ssn[3]), .ss_o(ssn[4]),
 	.clk            (clk),
 	.ce             (cpu_ce),
 	.reset          (reset),
@@ -333,6 +364,7 @@ wire [7:0] apu_dout;
 wire [15:0] sample_apu;
 
 APU apu(
+	.ss_en(ss_en), .ss_i(ssn[4]), .ss_o(ssn[5]),
 	.MMC5           (1'b0),
 	.clk            (clk),
 	.PHI2           (phi2),
@@ -373,10 +405,11 @@ wire [1:0] audio_en = {int_audio, ext_audio};
 wire [15:0] audio_mappers = (audio_en == 2'd1) ? 16'd0 : sample_inverted;
 
 reg [2:0] joy_out;
-always @(posedge clk) begin
+always @(posedge clk) if (ss_en) joy_out <= {joy_out[1:0], ssn[1]}; else begin
 	if (joypad1_cs && mw_int)
 		joy_out <= cpu_dout[2:0];
 end
+assign ssn[2] = joy_out[2];
 
 // Joypads are mapped into the APU's range.
 wire joypad1_cs = (addr == 'h4016);
@@ -406,7 +439,12 @@ wire [19:0] mapper_ppu_flags;   // PPU flags for mapper cheating
 wire [8:0] ppu_cycle;
 assign cycle = use_fake_h ? 9'd340 : ppu_cycle;
 
+wire ss_ppu_o;
+wire [7:0] ss_ppu_q, ss_cart_q;
+assign ss_mq = ss_ma[10] ? ss_cart_q : ss_ppu_q;
 PPU ppu(
+	.ss_en(ss_en), .ss_i(ssn[5]), .ss_o(ss_ppu_o),
+	.ss_mem(ss_mem), .ss_ma(ss_ma[8:0]), .ss_mwe(ss_mwe & ~ss_ma[10]), .ss_md(ss_md), .ss_mq(ss_ppu_q),
 	.clk              (clk),
 	.ce               (ppu_ce),
 	.reset            (reset),
@@ -450,6 +488,8 @@ wire [15:0] sample_ext;
 assign save_written = (mapper_flags[7:0] == 8'h14) ? (prg_linaddr[21:18] == 4'b1111 && prg_write) : (prg_addr[15:13] == 3'b011 && prg_write) | bram_write;
 
 cart_top multi_mapper (
+	.ss_en(ss_en), .ss_i(ss_ppu_o), .ss_o(ss_o), .ss_ok(ss_ok), .mapper_ok(mapper_ok),
+	.ss_mem(ss_mem), .ss_ma(ss_ma[9:0]), .ss_mwe(ss_mwe & ss_ma[10]), .ss_md(ss_md), .ss_mq(ss_cart_q),
 	// FPGA specific
 	.clk               (clk),
 	.reset             (reset),
@@ -530,9 +570,10 @@ assign ppumem_dout  = chr_from_ppu;
 
 reg [7:0] open_bus_data;
 
-always @(posedge clk) begin
-	open_bus_data <= from_data_bus;
-end
+always @(posedge clk)
+	if (ss_en) open_bus_data <= {open_bus_data[6:0], ssn[0]};
+	else open_bus_data <= from_data_bus;
+assign ssn[1] = open_bus_data[7];
 
 assign from_data_bus = genie_ovr ? genie_data : raw_data_bus;
 
