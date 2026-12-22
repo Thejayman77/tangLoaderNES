@@ -51,6 +51,11 @@
 module nes_video #(
     parameter LINE_HOLD = 7     // frozen clocks per NES scanline (0: none)
 ) (
+`ifdef TL_HDMI_AUDIO
+    input wire [15:0] hdmi_pcm,
+    input wire hdmi_toggle,
+    input wire hdmi_enable, speaker_dvi,
+`endif
     input clk,              // NES clock
     input resetn,           // clk domain
 
@@ -536,10 +541,31 @@ module nes_video #(
     assign overlay_x = hc;
     assign overlay_y = vc;
 
+`ifdef TL_HDMI_AUDIO
+    // Align coordinates with the three-stage pixel pipeline.
+    logic [10:0] x1,x2,x3;
+    logic [9:0] y1,y2,y3;
+    logic [2:0] audio_sync = 0;
+    logic sample_tick = 0;
+    logic [15:0] pcm = 0;
+    always_ff @(posedge pclk) begin
+        x1 <= hc; x2 <= x1; x3 <= x2;
+        y1 <= vc; y2 <= y1; y3 <= y2;
+        audio_sync <= {audio_sync[1:0], hdmi_toggle};
+        sample_tick <= audio_sync[2] ^ audio_sync[1];
+        if (audio_sync[2] != audio_sync[1]) pcm <= hdmi_pcm;
+    end
+    gw_hdmi_tx #(.H_ACTIVE(H_ACT), .H_TOTAL(H_TOT), .V_ACTIVE(V_ACT),
+        .V_TOTAL(V_MAX), .PIXEL_HZ(57600000.0)) dvi (
+        .pclk(pclk), .sclk(sclk), .rst(rst), .de(de3), .hs(hs3), .vs(vs3),
+        .speaker_dvi(speaker_dvi), .hdmi_enable(hdmi_enable), .x(x3), .y({1'b0,y3}), .rgb(rgb3), .sample_tick(sample_tick),
+        .pcm_left(pcm), .pcm_right(pcm),
+`else
     gw_dvi_tx dvi (
         .pclk(pclk), .sclk(sclk), .rst(rst),
         .de(de3), .hs(hs3), .vs(vs3),
         .r(rgb3[23:16]), .g(rgb3[15:8]), .b(rgb3[7:0]),
+`endif
         .tmds_clk_p(tmds_clk_p), .tmds_clk_n(tmds_clk_n),
         .tmds_d_p(tmds_d_p), .tmds_d_n(tmds_d_n)
     );

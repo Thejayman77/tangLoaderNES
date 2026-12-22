@@ -494,7 +494,18 @@ wire [7:0] vlog_data;                           // nes_video frame log (fclk)
 reg  [3:0] vid_opt = {2'b0, VO_SHARP, VO_ASPECT};      // fclk; [3] hide overscan
 reg [3:0] vid_opt_s0 = {2'b0, VO_SHARP, VO_ASPECT}, vid_opt_h = {2'b0, VO_SHARP, VO_ASPECT};
 always @(posedge hclk) begin vid_opt_s0 <= vid_opt; vid_opt_h <= vid_opt_s0; end
+`ifdef TL_HDMI_AUDIO
+wire [15:0] hdmi_pcm;
+wire hdmi_toggle;
+wire [1:0] audio_route;
+wire speaker_dvi;
+`endif
 nes_video u_video (
+`ifdef TL_HDMI_AUDIO
+    .speaker_dvi(speaker_dvi), .hdmi_enable(audio_route[1]),
+    .hdmi_pcm(hdmi_pcm), .hdmi_toggle(hdmi_toggle),
+`endif
+
     .clk(clk), .resetn(sys_resetn),
     .color(color), .cycle(cycle), .scanline(scanline),
     .fb_en(fb_en), .fb_a(fb_a), .fb_we(fb_we), .fb_wd(fb_wd), .fb_q(fb_q),
@@ -512,6 +523,11 @@ nes_video u_video (
 
 // Audio: I2S to the external MAX98357A; onboard amplifier disabled
 nes_audio_i2s u_audio (
+`ifdef TL_HDMI_AUDIO
+    .speaker_enable(audio_route[0]),
+    .hdmi_pcm(hdmi_pcm), .hdmi_toggle(hdmi_toggle),
+`endif
+
     .clk(clk), .reset(~sys_resetn | reset_nes), .sample(sample), .gain_shift(2'd1),
     .clk48(clk48), .locked(!rst48), .level(vol_level),
     .bclk(i2s_bclk), .lrclk(i2s_lrclk), .data(i2s_din)
@@ -629,7 +645,14 @@ wire       menu_req_f;
 tl_hotkeys #(.CLK_HZ(64800000), .RESETTABLE(1)) hotkeys (
     .clk(fclk), .rst(rst_f), .pad1(usb_pad1_f), .pad2(usb_pad2_f), .menu_req(menu_req_f)
 );
-tl_audio_ctl vol (
+tl_audio_ctl
+`ifdef TL_HDMI_AUDIO
+    #(.ROUTABLE(1), .DVI_SELECT(1))
+`endif
+vol (
+`ifdef TL_HDMI_AUDIO
+    .route(audio_route), .speaker_dvi(speaker_dvi),
+`endif
     .clk(fclk), .creg_req(creg_req), .creg_we(creg_we), .creg_addr(creg_addr), .creg_wdata(creg_wdata),
     .creg_ack(aud_ack), .creg_rdata(aud_rdata), .vol_up(1'b0), .vol_down(1'b0),
     .level(vol_level), .mute()

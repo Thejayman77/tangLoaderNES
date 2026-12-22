@@ -27,6 +27,11 @@ module nes_audio_i2s (
     input  wire        clk48,
     input  wire        locked,      // clk48 PLL lock
     input  wire [4:0]  level,       // master volume (TL_AUDIO): 0 mute, 24 unity
+`ifdef TL_HDMI_AUDIO
+    input wire speaker_enable,
+    output reg [15:0] hdmi_pcm = 0,
+    output reg hdmi_toggle = 0,
+`endif
     output wire        bclk, lrclk, data
 );
     // ---------------- NES side: average, DC block, gain ----------------
@@ -96,8 +101,33 @@ module nes_audio_i2s (
     end
 
 `ifdef TL_AUDIO
-    tl_audio_out tx (.clk48(clk48), .reset(areset), .level(level), .mute(!startup[15]),
-        .left(smp), .right(smp), .bclk(bclk), .lrclk(lrclk), .data(data), .frame_start(frame));
+    // Hold each scaled mono sample steady across the pixel clock crossing.
+`ifdef TL_HDMI_AUDIO
+    wire [15:0] pcm;
+    reg [1:0] speaker_sync = 3;
+    always @(posedge clk48) begin
+        speaker_sync <= {speaker_sync[0], speaker_enable};
+    end
+    reg [9:0] sample_div = 0;
+    always @(posedge clk48) begin
+        if (sample_div == 999) begin
+            sample_div <= 0;
+            hdmi_pcm <= pcm;
+            hdmi_toggle <= !hdmi_toggle;
+        end else sample_div <= sample_div + 1'b1;
+    end
+`endif
+    tl_audio_out
+`ifdef TL_HDMI_AUDIO
+        #(.ROUTE_SPEAKER(1))
+`endif
+        tx (.clk48(clk48), .reset(areset), .level(level), .mute(!startup[15]),
+`ifdef TL_HDMI_AUDIO
+        .pcm_left(pcm), .speaker_enable(speaker_sync[1]), .data(data),
+`else
+        .data(data),
+`endif
+        .left(smp), .right(smp), .bclk(bclk), .lrclk(lrclk), .frame_start(frame));
 `else
     reg [2:0] div = 0;
     wire tick = div == 3'd7;          // half_tick every 8 clocks: BCLK = 3 MHz

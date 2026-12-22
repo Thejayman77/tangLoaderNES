@@ -5,6 +5,7 @@
 #   ASPECT_43=1 jsj/tl_nes/run.sh  fill 4:3 (800x600) instead of 8:7 (732x600)
 #   NEAREST=1   jsj/tl_nes/run.sh  nearest-neighbour scaling (uneven 3/2 rows)
 #   FRAME_LOG=1 jsj/tl_nes/run.sh  genlock frame event log at core registers 0xC00 (debug)
+#   HDMI_AUDIO=1                   send game sound over HDMI and I2S
 #   BUILD=dir                       build folder (default jsj/tl_nes/build)
 # Output: $BUILD/impl/pnr/tl_nes.fs
 set -e
@@ -22,6 +23,7 @@ cd $BUILD
 	echo '`define GW_IDE'
 	echo '`define NANO'
 	echo '`define TL_AUDIO'
+	[[ $HDMI_AUDIO == 1 ]] && echo '`define TL_HDMI_AUDIO'
 	echo "\`define TL_FONT_HEX \"$TL/fabric/osd/font8x16.hex\""
 	[[ $ASPECT_43 == 1 ]] && echo '`define JSJ_ASPECT_43'
 	[[ $NEAREST == 1 ]] && echo '`define JSJ_NEAREST'

@@ -10,7 +10,7 @@ Set System to `NES`, file types to `nes`, and database to
 under `ROMS` on the card, then select NES and a game on the TV.
 The tangLoader menu remains the FPGA flash boot default.
 
-Part of tangLoader V1.0.0 (December 2026): install it from the
+Install this core from the V2.0.0
 [tangLoader release](https://github.com/Thejayman77/tangLoader/releases)
 pack and follow tangLoader's `docs/INSTALL.txt` and `docs/UPDATE.txt`.
 The original NESTang instructions below describe the upstream standalone
